@@ -1,0 +1,238 @@
+import { chromium, firefox, webkit } from "playwright";
+import { start, origin, token } from "./server.mjs";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+const server = await start();
+const errors = [],
+  results = [];
+const paths = [
+  "/",
+  "/about",
+  "/projects",
+  "/research",
+  "/library",
+  "/sierra",
+  "/skills",
+  "/identity",
+  "/journey",
+  "/learning",
+  "/vision",
+  "/contact",
+  "/library/binary-search",
+  "/library/moving-average",
+  "/admin",
+];
+async function inspect(engine) {
+  const name = engine.name();
+  const browser = await engine.launch();
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  page.setDefaultTimeout(6000);
+  page.on("pageerror", (e) => errors.push([name, page.url(), e.message]));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !m.text().includes("401"))
+      errors.push([name, page.url(), m.text().slice(0, 540)]);
+  });
+  const go = async (path) => {
+    const res = await page.goto(origin + path);
+    assert.equal(res.status(), 200);
+    await page.waitForSelector("h1");
+    await page.evaluate(() => document.fonts.ready);
+  };
+  const click = async (text) =>
+    page.getByText(text, { exact: true }).first().click();
+  try {
+    for (const path of paths) {
+      await go(path);
+      for (const width of name === "chromium"
+        ? [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]
+        : [390, 1280]) {
+        await page.setViewportSize({ width, height: width < 760 ? 844 : 900 });
+        const diff = await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        );
+        if (diff > 0) errors.push([name, path, width, diff]);
+        if (
+          name === "chromium" &&
+          (width === 1440 || width === 390 || path === "/")
+        )
+          await page.screenshot({
+            path:
+              "reports/" +
+              (path === "/" ? "home" : path.slice(1).replace("/", "-")) +
+              width +
+              ".png",
+          });
+      }
+      if (path === "/library/moving-average")
+        assert((await page.locator(".katex").count()) > 0);
+      if (path === "/library/binary-search")
+        assert((await page.locator(".hljs").count()) > 0);
+      if (name === "chromium") {
+        await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
+        const violations = await page.evaluate(async () =>
+          (
+            await axe.run({
+              runOnly: {
+                type: "tag",
+                values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
+              },
+            })
+          ).violations.map((a) => [a.id, a.nodes[0].target]),
+        );
+        if (violations.length) errors.push([path, violations]);
+      }
+    }
+    console.log(name, "routes inspected", errors.slice(0, 4));
+    await go("/");
+    await page.getByLabel("View full artwork").click();
+    await page.waitForSelector(".viewer[open]");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+k");
+    await page.locator("dialog input").fill("Sierra");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.waitForURL("**/sierra");
+    await click("Memory");
+    await page.getByText("User review").waitFor();
+    await page.setViewportSize({ width: 375, height: 820 });
+    await page.getByLabel("Menu", { exact: true }).click();
+    await page.locator("dialog").getByText("Learning Dashboard").click();
+    await page.waitForURL("**/learning");
+    await page.getByPlaceholder("Search entries").fill("java");
+    assert.equal(await page.locator(".entry").count(), 1);
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await click("Ask the portfolio");
+    await page.locator("dialog input").fill("What is Sierra?");
+    await page
+      .locator("dialog .results")
+      .getByText(/assistant/)
+      .first()
+      .waitFor();
+    await click("Terminal");
+    await page.locator("dialog input").fill("whoami");
+    await page.keyboard.press("Enter");
+    await page
+      .locator("dialog pre")
+      .getByText(/Vedant/)
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await go("/research");
+    await page.getByRole("slider").press("ArrowRight");
+    await page
+      .getByText(/6 observations$/)
+      .last()
+      .waitFor();
+    await go("/contact");
+    await page.locator("[name=name]").fill("Browser test");
+    await page.locator("[name=email]").fill("test@example.org");
+    await page.locator("[name=message]").fill("Disposable message");
+    await click("Send message");
+    await page.getByText(/Message saved/).waitFor();
+    await go("/admin");
+    await page.locator("input").fill(token);
+    await click("Sign in");
+    await page
+      .getByText(/Browser test/)
+      .first()
+      .waitFor();
+    if (name === "chromium") {
+      await page
+        .locator("input[type=file]")
+        .setInputFiles("public/identity-640.webp");
+      const media = page.locator('a[href^="/media/"]').first();
+      await media.waitFor();
+      const path = await media.getAttribute("href");
+      assert.equal((await fetch(origin + path)).status, 404);
+      assert.equal((await page.request.get(origin + path)).status(), 200);
+      const editor = page.locator("textarea");
+      const obj = JSON.parse(await editor.inputValue());
+      obj.bio = "Private draft test";
+      await editor.fill(JSON.stringify(obj));
+      await click("Save draft");
+      await page.getByText("Draft saved").waitFor();
+      assert(
+        !(await (await page.request.get(origin + "/about")).text()).includes(
+          obj.bio,
+        ),
+      );
+      page.once("dialog", (d) => d.accept());
+      await click("Publish");
+      await page.getByText("Published", { exact: true }).waitFor();
+      assert(
+        (await (await page.request.get(origin + "/about")).text()).includes(
+          obj.bio,
+        ),
+      );
+    }
+    await click("Sign out");
+    await page.waitForSelector("[name=token]");
+    assert.equal(
+      (
+        await page.request.post(origin + "/api?op=draft", {
+          headers: { origin, "X-Portfolio": "1" },
+          data: {},
+        })
+      ).status(),
+      401,
+    );
+    assert.equal(
+      (
+        await page.request.post(origin + "/api?op=login", { data: {} })
+      ).status(),
+      403,
+    );
+    if (name === "chromium") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await go("/");
+      await page.waitForTimeout(1800);
+      await page.screenshot({ path: "reports/motion.png" });
+      await click("Scroll to explore");
+      await page.waitForTimeout(1100);
+      await go("/sierra");
+      await page.waitForTimeout(1500);
+      console.log("WebGL canvas", await page.locator("canvas").count());
+      await page.screenshot({ path: "reports/wave.png" });
+      await go("/identity");
+      await page.locator(".visual").scrollIntoViewIfNeeded();
+      await page.waitForTimeout(1300);
+      console.log("Sigma canvases", await page.locator("canvas").count());
+      await page.screenshot({ path: "reports/sigma.png" });
+      await page.addInitScript(() => {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+          return kind === "webgl2" ? null : get.call(this, kind, ...args);
+        };
+      });
+      await go("/sierra");
+      await page.waitForTimeout(700);
+      assert.equal(await page.locator("canvas").count(), 0);
+      await page.locator('img[src="/wave.svg"]').waitFor();
+      assert.equal(
+        (await page.request.get(origin + "/not-a-page")).status(),
+        404,
+      );
+    }
+    results.push(name + " " + browser.version());
+    console.log("Passed", name);
+  } finally {
+    await browser.close();
+  }
+}
+try {
+  for (const b of [chromium, firefox, webkit])
+    try {
+      await inspect(b);
+    } catch (e) {
+      console.error(e);
+      errors.push([b.name(), String(e).slice(0, 320)]);
+    }
+} finally {
+  server.kill();
+  writeFileSync(
+    "reports/results.json",
+    JSON.stringify({ results, errors }, null, 2),
+  );
+}
+console.log(results, errors.slice(0, 8));
+if (errors.length) process.exitCode = 1;

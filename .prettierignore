@@ -1,0 +1,6 @@
+.next
+.review
+node_modules
+reports
+public
+package-lock.json
