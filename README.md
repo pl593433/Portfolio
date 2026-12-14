@@ -1,36 +1,120 @@
-# Vedant
+# Vedant — Personal Portfolio
 
-A Next.js App Router portfolio with a local SQLite publishing system. Use Node 24 and npm 11. The submitted PNG is preserved in art. Generate its separate derivatives with `node art/prepare.mjs` only when needed.
+**Independent Developer & AI Builder** · Aspiring Quantitative Trader
 
-## Start
+*Think independently. Build intelligently.*
+
+I built this site to keep my projects, learning notes and research in one place. My main project is Sierra, a personal AI assistant in development. Alongside it, I’m studying Java, data structures and algorithms, financial markets and quantitative finance.
+
+**[Visit Live Portfolio](https://project-flax-one-77.vercel.app)** · [Deployment guide](DEPLOYMENT.md) · [Test report](TEST_REPORT.md)
+
+The link targets the existing Vercel project. Its public configuration serves bundled content in read-only mode.
+
+## Preview
+
+![Desktop homepage with Vedant’s original Sigma artwork](docs/previews/desktop.webp)
+
+<table>
+<tr><th width="26%">Mobile</th><th>Sierra and the interactive Sigma</th></tr>
+<tr>
+<td><img src="docs/previews/mobile.webp" alt="Mobile homepage"></td>
+<td><img src="docs/previews/sierra.webp" alt="Sierra particle waveform"><br><img src="docs/previews/sigma.webp" alt="Three-dimensional metallic Sigma study"></td>
+</tr>
+</table>
+
+These screenshots come from the local production build. The Sierra waveform is an interactive visual study. It has no connection to my personal assistant.
+
+## Explore the portfolio
+
+- **Projects and identity** — View the original artwork at full size, explore Sierra’s proposed architecture and interact with a separate metallic Sigma. Reduced motion and devices without WebGL get static alternatives.
+- **Learning and research** — Search the learning dashboard, read Markdown notes with highlighted code and equations, or change the averaging window on a simulated data series.
+- **Navigation** — Press `Cmd+K` or `Ctrl+K` to search. The palette also offers local question matching and a simulated terminal with predefined commands.
+- **Publishing** — With local SQLite, the owner can edit structured content, save drafts, publish, manage images and read contact messages. Vercel disables these operations until durable storage is integrated.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  Repo[GitHub main] -->|Git deployment| Host[Vercel]
+  Host --> App[Next.js App Router]
+  Dev[Local Node.js] --> App
+  App --> UI[Public frontend]
+  UI --> FX[GSAP, Three.js and Paper Shaders]
+  App --> Content[Public content layer]
+  Content -->|Vercel or fallback| Bundle[Bundled public content]
+  Content -->|Local published snapshot| DB[(SQLite)]
+  App -->|Local only| Admin[Private administration and inbox]
+  Admin --> DB
+  Content -. Future adapter .-> Remote[(Optional production database)]
+  Admin -. Future adapter .-> Remote
+```
+
+| Layer | Implementation |
+| --- | --- |
+| Application | Next.js 16 App Router, React 19, TypeScript, CSS |
+| Motion and rendering | GSAP ScrollTrigger, Three.js, React Three Fiber, Paper Shaders |
+| Notes and media | React Markdown, KaTeX, Highlight.js, Sharp |
+| Server | Node.js 24, built-in SQLite, Zod |
+| Verification | Playwright, axe-core, Lighthouse, ESLint |
+
+## Run locally
+
+Tested with **Node.js 24.16.0 and npm 11.13.0**. The project selects Node 24.x.
 
 ```sh
+git clone https://github.com/pl593433/Portfolio.git
+cd Portfolio
 npm ci --ignore-scripts
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. The public site and inbox work without credentials. To enable /admin, copy .env.example to .env.local, set OWNER_TOKEN to the output of `openssl rand -hex 32` and restart. Use the same host as SITE_URL for all forms. Use a password manager to store the token. Leave TRUST_PROXY disabled locally.
+Open http://127.0.0.1:3000. No credentials are needed to browse. For the local owner workspace, copy `.env.example` to `.env.local`, generate a token with `openssl rand -hex 32`, set `OWNER_TOKEN` privately and restart. Sign in at `/admin`. Keep the token and database out of Git.
 
-## Edit
+### Configuration
 
-Use the section tabs in /admin to edit structured JSON. Changes in other tabs stay in the editor until a reload. Save the draft before leaving. Publish replaces all public sections in one transaction. Use a single editing window. Drafts and inbox data stay in DATA_DIR. To update the initial content before any publishing, edit lib/content.ts. Once published, the database takes precedence.
+| Variable | Local | Vercel |
+| --- | --- | --- |
+| `SITE_URL` | Defaults to the loopback origin above | Defaults to the linked production origin. Override for a custom domain. |
+| `STORAGE_MODE` | `sqlite` by default, or `readonly` to preview public mode | Read-only enforced automatically |
+| `DATA_DIR` | Private storage directory, default `.data` | Unused |
+| `OWNER_TOKEN` | Required for owner login | Leave unset |
+| `TRUST_PROXY` | Keep false unless a trusted proxy overwrites the client IP header | Unused |
 
-- Add an article by copying an existing record with a unique lowercase slug. Set published to false until ready. Use YYYY-MM-DD for dates. An empty updated date is allowed. Level two headings populate the contents list. Markdown supports fenced Java code, inline dollar math and double-dollar display equations. The moving-average slug owns the interactive chart.
-- The downloadable templates are in public. Do not publish private journal entries. Article tags can match filter categories.
-- Add learning history as objects with date, entry and completed fields. A null solved value hides the count. Each Sierra changelog entry has date and entry fields. Refer to lib/content.ts for accepted statuses.
-- Use an uploaded /media/ path for images. The server re-encodes PNG, JPEG or WebP up to 5 MB and 20 MP. Publishing exposes referenced paths. Remove references and republish before deleting. Use HTTPS links for the resume, demo video, repository and social profiles. Only self-hosted images render under the CSP.
-- Inbox messages are stored locally. There is no email forwarding. Review and delete messages as needed. The database audit table records administrative events.
-
-## Verify
+### Production build and tests
 
 ```sh
 npm run build
 npm run check
 npm run lint
+npm start
+```
+
+Stop the server before running the following checks. Run them sequentially against the production build.
+
+```sh
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/.review/browsers"
 node_modules/.bin/playwright install chromium firefox webkit
+node tests/storage.mjs
 npm test
 node tests/performance.mjs
 ```
 
-Tests bind 127.0.0.1 on port 39117, use temporary storage and random credentials and create local reports. Run sequentially. Lighthouse also uses port 9227. See TEST_REPORT.md, IMPLEMENTATION_STATUS.md and DEPLOYMENT.md.
+## Deployment and status
+
+Vercel builds the repository root with the Next.js preset and `npm run build`. The site needs no database credentials for public browsing. To update that version, edit the public entries in [lib/content.ts](lib/content.ts) and deploy through `main`. Local database changes stay on the local machine.
+
+GitHub Pages serves static files and can pick this README as its entry point. Keep Pages disabled for this project. See [deployment and storage options](DEPLOYMENT.md) for the Vercel settings and a migration plan for remote writes.
+
+Sierra is under active development. Its diagrams are conceptual. The [implementation notes](IMPLEMENTATION_STATUS.md) cover remaining work and local editing.
+
+## Verification
+
+The local production build passed TypeScript, lint and Playwright checks in Chromium, Firefox and WebKit. Chromium covered nine widths from 320 to 1920 pixels. Selected automated accessibility checks found no violations.
+
+The original local mobile Lighthouse run scored **100** in performance, accessibility and SEO, with a 1.52 s LCP. These measurements predate the hosting fix. No production Lighthouse score is claimed. See the [test scope and limitations](TEST_REPORT.md).
+
+## Author and rights
+
+**Vedant** · Independent Developer & AI Builder
+
+I created the original artwork in [art/identity.png](art/identity.png). No permission to reuse it or its derivatives is granted here. This repository has no project-wide open-source license. [Third-party dependencies](THIRD_PARTY_DEPENDENCIES.md) retain their own licenses and [notices](public/licenses).

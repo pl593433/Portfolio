@@ -3,6 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import sharp from "sharp";
 import {
+  readOnly,
+  storageError,
   authorized,
   db,
   hash,
@@ -17,6 +19,17 @@ import { schema } from "@/lib/content";
 const fail = (error: string, status = 400) =>
   NextResponse.json({ error }, { status });
 export async function POST(req: NextRequest) {
+  if (readOnly)
+    return fail("This deployment is read-only. Nothing was saved.", 503);
+  try {
+    return await handleWrite(req);
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error)) throw error;
+    storageError(error);
+    return fail("Storage unavailable. Please try again later.", 503);
+  }
+}
+async function handleWrite(req: NextRequest) {
   if (
     req.headers.get("origin") !== new URL(site).origin ||
     req.headers.get("x-portfolio") !== "1"
@@ -157,6 +170,7 @@ export async function POST(req: NextRequest) {
     audit.run(op);
     return ok;
   } catch (e) {
+    if (e instanceof Error && "code" in e) throw e;
     return fail(
       e instanceof z.ZodError
         ? e.issues.map((i) => i.path.join(".") + " " + i.message).join(" · ")

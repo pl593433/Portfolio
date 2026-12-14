@@ -289,7 +289,11 @@ export default async function Page(props: Props) {
                 </p>
               ))}
             </div>
-            {c.settings.contactOpen ? <Form /> : <p>The inbox is closed.</p>}
+            {c.settings.contactOpen ? (
+              <Form />
+            ) : (
+              <p>The contact form is currently unavailable.</p>
+            )}
           </div>
         );
       case "/sierra":

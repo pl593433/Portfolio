@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { start, origin, data } from "./server.mjs";
+
+const blocked = join(data, "file");
+writeFileSync(blocked, "not a directory");
+const unused = join(data, "must-not-exist");
+for (const [mode, overrides] of [
+  ["fresh", { DATA_DIR: unused }],
+  [
+    "vercel",
+    {
+      VERCEL: "1",
+      STORAGE_MODE: "sqlite",
+      DATA_DIR: blocked,
+      OWNER_TOKEN: "",
+      SITE_URL: "",
+    },
+  ],
+  ["readonly", { STORAGE_MODE: "readonly", DATA_DIR: unused }],
+  ["failed-local", { DATA_DIR: blocked }],
+]) {
+  const server = await start(overrides);
+  try {
+    const get = async (path) => {
+      const res = await fetch(origin + path);
+      assert.equal(res.status, 200, path);
+      return res.text();
+    };
+    assert.match(await get("/"), /Explore My Work/);
+    const contact = await get("/contact");
+    if (mode === "fresh") {
+      assert.match(contact, /Send message/);
+    } else {
+      assert.match(contact, /contact form is currently unavailable/);
+      assert.doesNotMatch(contact, /<form/);
+      if (mode === "failed-local") {
+        const res = await fetch(origin + "/api?op=contact", {
+          method: "POST",
+          headers: { origin, "x-portfolio": "1" },
+          body: "{}",
+        });
+        assert.equal(res.status, 503);
+      } else {
+        assert.match(await get("/admin"), /Administration is unavailable/);
+        for (const op of [
+          "contact",
+          "login",
+          "upload",
+          "draft",
+          "publish",
+          "delete",
+          "remove",
+          "logout",
+        ]) {
+          const res = await fetch(origin + "/api?op=" + op, {
+            method: "POST",
+            headers: { origin, "x-portfolio": "1" },
+            body: "{}",
+          });
+          assert.equal(res.status, 503, op);
+          assert.match((await res.json()).error, /Nothing was saved/);
+        }
+        assert.equal((await fetch(origin + "/media/example")).status, 503);
+      }
+    }
+    if (mode === "vercel") {
+      const sitemap = await get("/sitemap.xml");
+      const pages = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)];
+      assert.ok(pages.length >= 14);
+      for (const [, url] of pages) {
+        const u = new URL(url);
+        assert.equal(u.origin, "https://project-flax-one-77.vercel.app");
+        await get(u.pathname);
+      }
+      await get("/robots.txt");
+    }
+    assert.equal(existsSync(unused), false);
+    console.log("Passed", mode);
+  } finally {
+    server.kill();
+    await once(server, "exit");
+  }
+}

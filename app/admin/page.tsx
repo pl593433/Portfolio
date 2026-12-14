@@ -1,4 +1,4 @@
-import { authorized, db, read } from "@/lib/server";
+import { authorized, db, read, readOnly } from "@/lib/server";
 import { Editor, Form } from "@/components/Forms";
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -9,7 +9,9 @@ export default async function Admin() {
   return (
     <main className="wrap inner">
       <h1>Owner workspace</h1>
-      {(await authorized()) ? (
+      {readOnly ? (
+        <p>Administration is unavailable on this read-only deployment.</p>
+      ) : (await authorized()) ? (
         <Editor
           content={read("draft")}
           inbox={

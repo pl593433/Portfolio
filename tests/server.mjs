@@ -6,7 +6,7 @@ import { join } from "node:path";
 export const token = randomBytes(32).toString("hex");
 export const origin = "http://127.0.0.1:39117";
 export const data = mkdtempSync(join(tmpdir(), "vedant-test-"));
-export async function start() {
+export async function start(overrides = {}) {
   mkdirSync("reports", { recursive: true });
   const server = spawn(
     process.execPath,
@@ -24,6 +24,7 @@ export async function start() {
         DATA_DIR: data,
         OWNER_TOKEN: token,
         SITE_URL: origin,
+        ...overrides,
       },
       stdio: "inherit",
     },

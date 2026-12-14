@@ -1,8 +1,10 @@
-import { authorized, db } from "@/lib/server";
+import { authorized, db, readOnly } from "@/lib/server";
 export async function GET(
   _: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  if (readOnly)
+    return new Response("Media storage unavailable.", { status: 503 });
   const row = db()
     .prepare("SELECT * FROM media WHERE id=?")
     .get((await params).id);

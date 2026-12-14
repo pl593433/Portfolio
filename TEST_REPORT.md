@@ -38,3 +38,12 @@ Owner login uses a high-entropy environment token. Sessions use opaque random co
 All three engines passed the final run. The missing-page check now returns HTTP 404 after moving the streaming boundary. The unpublished media check returned 404 anonymously and 200 as the owner. See reports/results.json for the recorded outcomes.
 
 Lighthouse 13.8.0, local mobile simulation against the production homepage, scored 100/100 performance, 100/100 accessibility and 100/100 SEO. FCP 0.92 s, LCP 1.52 s, CLS 0.0024, total blocking time 26 ms and speed index 0.99 s. These are local lab measurements. Field INP, network latency, hosted scores and sustained frame rates were not measured. Remaining diagnostics concern unused and legacy JS, image delivery, request chains and render-blocking resources. Detailed output is in reports/lighthouse.html and reports/perf.json.
+
+## Deployment fix regression · 14 December 2026
+
+Before the change, the Vercel production URL returned HTTP 500. GitHub reported Pages disabled and the Pages URL returned HTTP 404. There is no static redirect to test. These observations describe the starting state.
+
+- Node 24.16.0 and npm 11.13.0. TypeScript, ESLint and the Next.js production build passed. No package versions were changed.
+- `node tests/storage.mjs` passed with an empty local path, simulated Vercel environment, explicit read-only configuration and a blocked path. The simulation used a regular file where a writable directory would be needed, with no owner credentials. All 14 public sitemap entries returned HTTP 200. The contact and owner forms were absent. All eight API operation probes and the media endpoint returned 503. No fresh directory was created during public browsing. A blocked local store emitted diagnostic codes and rejected the contact write.
+- `npm test` passed the three browser engines and width matrix above. SQLite login, contact, drafts, publication, protected images, logout, artwork, WebGL and fallback checks passed. The original Lighthouse results above are historical local measurements. No production performance score was measured.
+- The original commit and staged tree were checked for sensitive file paths, private key headers, common token patterns and credential assignments. This is a limited pattern scan, not a guarantee that all secrets can be detected.
