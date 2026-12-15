@@ -70,6 +70,16 @@ npm run dev
 
 Open http://127.0.0.1:3000. No credentials are needed to browse. For the local owner workspace, copy `.env.example` to `.env.local`, generate a token with `openssl rand -hex 32`, set `OWNER_TOKEN` privately and restart. Sign in at `/admin`. Keep the token and database out of Git.
 
+### Editing the portfolio
+
+In `/admin`, select a page and edit its fields. Expand a list entry to change its details or move it. Changes stay in the editor when switching pages. **Save draft** stores all page edits privately. **View published** opens the current public version. **Publish** applies all pages together to the local SQLite site. The hosted Vercel deployment remains read-only.
+
+- Home shows the first three topics from Learning Dashboard. The biography comes from About.
+- Projects and Sierra share the featured project details. The Sierra editor also manages the roadmap, proposed flows, screenshots and changelog.
+- Library and Research share articles. Set a unique slug and publication date, then enable **Published**. Enable **Show in Research** to include the article on both pages.
+- Skills follows Learning Dashboard and Vision uses the last two Journey milestones by default. Uncheck **Use entries from** to edit a separate list.
+- The Identity editor changes descriptions and symbols. The original artwork stays unchanged. Contact controls the public links, introduction and local inbox availability.
+
 ### Configuration
 
 | Variable | Local | Vercel |

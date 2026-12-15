@@ -1,5 +1,5 @@
 import { z } from "zod";
-export const journey = [
+const journey = [
   [
     "First year",
     "I started a B.Tech and left during my first year. I now plan my own studies and decide what to build alongside them.",
@@ -33,8 +33,80 @@ const str = z.string().trim().max(4000),
     z.string().regex(/^\/media\/[a-f0-9]{32}$/),
   ]);
 const date = z.union([z.literal(""), z.iso.date()]);
+const row = z.object({ title: required, description: required });
+const copy = z.object({
+  role: required.default("Independent Developer & AI Builder"),
+  aspiration: str.default("Aspiring Quantitative Trader"),
+  workLink: required.default("Explore My Work"),
+  journeyLink: required.default("My Journey"),
+  focusTitle: required.default("Current focus"),
+  curriculumTitle: required.default("My own curriculum"),
+  researchTitle: required.default("Market studies"),
+  researchSummary: str.default(
+    "How much information disappears when we smooth a time series? Explore the effect of changing the window size on a single spike.",
+  ),
+  approach: required.default(journey[1][1]),
+  values: required.default(
+    "Independent thinking means checking my assumptions. If I can’t explain why a solution works, I have more to learn.",
+  ),
+  identityIntro: required.default(
+    "I made this image through self-reflection. It’s the starting point for the design of this site.",
+  ),
+  identityDetail: str.default(
+    "The white geometry sets the contrast. The small red star carries through to the details on each page.",
+  ),
+  visionIntro: required.default(
+    "Building intelligence. Engineering my future.",
+  ),
+  researchIntro: required.default(
+    "I’m studying how markets work and how mathematical choices shape the patterns we see.",
+  ),
+  contactIntro: required.default(
+    "Have a question about Sierra, a research idea or something you’re building?",
+  ),
+  sierraTagline: required.default("Personal AI assistant"),
+  privacy: required.default(
+    "Keep personal memory local, request the minimum access needed and keep market data read-only.",
+  ),
+  limitations: required.default(
+    "No public assistant or verified demo is available. Planned capabilities may change.",
+  ),
+});
+const pageContent = z.object({
+  copy: copy.prefault({}),
+  headings: z.record(z.string(), required).default({}),
+  journey: z
+    .array(row)
+    .default(journey.map(([title, description]) => ({ title, description }))),
+  skills: z.array(row).nullable().default(null),
+  goals: z.array(row).nullable().default(null),
+  flows: z
+    .array(
+      z.object({
+        name: required,
+        input: required,
+        review: required,
+        result: required,
+      }),
+    )
+    .min(1)
+    .default(
+      [
+        ["System", "Request", "Context check", "Response"],
+        ["Memory", "Candidate fact", "User review", "Editable record"],
+        ["Automation", "Proposed action", "Permission check", "Approved task"],
+        ["Research", "Read-only data", "Analysis", "Research note"],
+      ].map(([name, input, review, result]) => ({
+        name,
+        input,
+        review,
+        result,
+      })),
+    ),
+});
 const schema = z
   .object({
+    ...pageContent.shape,
     profile: z.object({
       name: required,
       intro: required,
@@ -54,6 +126,7 @@ const schema = z
     }),
     projects: z.array(
       z.object({
+        flagship: z.boolean().optional(),
         name: required,
         category: required,
         status: required,
@@ -126,6 +199,7 @@ export { schema };
 export type Content = z.infer<typeof schema>;
 export type Article = Content["articles"][number];
 export const seed: Content = {
+  ...pageContent.parse({}),
   profile: {
     name: "Vedant",
     intro:

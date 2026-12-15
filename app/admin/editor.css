@@ -1,0 +1,180 @@
+.inner:has(.workspace) {
+  padding: 32px 0 80px;
+}
+.inner:has(.workspace) h1 {
+  font-size: clamp(30px, 4vw, 56px);
+  margin: 0 0 20px;
+}
+.workspace {
+  --stroke: 1px solid var(--line);
+}
+.workspace h2 {
+  font-size: clamp(26px, 3vw, 38px);
+}
+.workspace h3 {
+  font-size: 22px;
+  margin: 28px 0 12px;
+}
+.workspace p {
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 14px 0 24px;
+}
+.ownerActions,
+.recordActions {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.ownerActions {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #000;
+  border-block: var(--stroke);
+  padding: 10px 0;
+  row-gap: 4px;
+}
+.ownerActions .btn {
+  min-height: 44px;
+}
+.ownerActions button:nth-child(3) {
+  margin-left: auto;
+  color: #bbb;
+}
+.ownerActions span {
+  color: #ffc0b9;
+  max-height: 88px;
+  overflow: auto;
+}
+.ownerActions span:not(:empty) {
+  flex-basis: 100%;
+}
+.ownerLayout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 780px);
+  gap: 6%;
+  margin: 32px 0 64px;
+}
+.ownerLayout aside {
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  position: sticky;
+  top: 110px;
+  max-height: calc(100svh - 130px);
+  overflow: auto;
+}
+.ownerLayout aside button {
+  justify-content: start;
+  padding: 0 12px;
+  color: #bbb;
+  text-align: left;
+}
+.ownerLayout aside button[aria-pressed="true"] {
+  background: #181818;
+  color: white;
+  box-shadow: inset 3px 0 var(--red);
+}
+.pageEditor fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+.workspace label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.workspace :is(input, textarea, select) {
+  font-size: 16px;
+  font-weight: 400;
+  margin: 6px 0 18px;
+  padding: 10px 12px;
+  width: 100%;
+  min-height: 44px;
+  scroll-margin-top: 120px;
+}
+.workspace textarea {
+  min-height: 84px;
+  line-height: 1.5;
+}
+.workspace input[type="checkbox"] {
+  display: inline-block;
+  vertical-align: middle;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 12px;
+}
+.workspace .between {
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.workspace a,
+.addRecord {
+  font-size: 14px;
+  color: #ff918e;
+}
+.record {
+  border-top: var(--stroke);
+}
+.recordTitle {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  padding: 14px 0;
+  font-size: 18px;
+}
+.recordBody {
+  padding: 12px 0 24px 20px;
+  border-left: var(--stroke);
+}
+.recordActions button:last-child {
+  margin-left: auto;
+}
+.workspace button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ownerTools {
+  border-top: var(--stroke);
+  padding-top: 28px;
+}
+.ownerTools h2 {
+  margin-top: 28px;
+}
+.ownerTools button {
+  margin-left: 14px;
+}
+@media (max-width: 800px) {
+  .ownerLayout {
+    display: block;
+    margin: 18px 0 32px;
+  }
+  .ownerLayout aside {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-bottom: 26px;
+    max-height: none;
+  }
+  .ownerLayout aside button {
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+  .ownerActions {
+    gap: 4px 12px;
+    font-size: 13px;
+  }
+  .ownerActions .btn {
+    padding: 0 10px;
+  }
+  .recordBody {
+    padding-left: 10px;
+  }
+}

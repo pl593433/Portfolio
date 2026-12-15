@@ -3,7 +3,7 @@ import { Visual } from "./Effects";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, Search } from "lucide-react";
-import { subjects, markets } from "@/lib/navigation";
+import { subjects, markets, isSierra } from "@/lib/navigation";
 import type { Content } from "@/lib/content";
 type Item = {
   title: string;
@@ -131,11 +131,11 @@ export function Projects({ entries }: { entries: Content["projects"] }) {
         category: a.category,
         meta: a.status,
         keywords: a.description,
-        href: a.name === "Sierra" ? "/sierra" : undefined,
+        href: isSierra(a) ? "/sierra" : undefined,
         detail: (
           <>
             <p>{a.description}</p>
-            {a.name === "Sierra" && <Visual />}
+            {isSierra(a) && <Visual />}
             {a.image && <img alt={a.name + " screenshot"} src={a.image} />}
             <details>
               <summary>Development notes</summary>
@@ -206,26 +206,20 @@ export function Chart() {
     </figure>
   );
 }
-export function Diagram() {
-  const flows = [
-    ["System", "Request", "Context check", "Response"],
-    ["Memory", "Candidate fact", "User review", "Editable record"],
-    ["Automation", "Proposed action", "Permission check", "Approved task"],
-    ["Research", "Read-only data", "Analysis", "Research note"],
-  ];
+export function Diagram({ flows }: { flows: Content["flows"] }) {
   const [i, set] = useState(0);
   return (
     <>
       <div className="tabs">
-        {flows.map(([label], j) => (
+        {flows.map(({ name: label }, j) => (
           <button aria-pressed={i === j} key={label} onClick={() => set(j)}>
             {label}
           </button>
         ))}
       </div>
       <ol className="diagram">
-        {flows[i].slice(1).map((s) => (
-          <li key={s}>{s}</li>
+        {[flows[i].input, flows[i].review, flows[i].result].map((s, j) => (
+          <li key={j}>{s}</li>
         ))}
       </ol>
     </>

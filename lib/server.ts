@@ -105,13 +105,15 @@ export async function authorized() {
       .get(await sessionKey(), Date.now())
   );
 }
-export function limit(key: string, max: number) {
+export function retryAfterSeconds(key: string, max: number) {
   const now = Date.now();
   db().prepare("DELETE FROM limits WHERE expires<=?").run(now);
   const row = db()
     .prepare(
-      "INSERT INTO limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET hits=hits+1 RETURNING hits",
+      "INSERT INTO limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET hits=hits+1 RETURNING hits, expires",
     )
     .get(key, now + 600000);
-  return Number(row?.hits) > max;
+  return Number(row?.hits) > max
+    ? Math.ceil((Number(row?.expires) - now) / 1000)
+    : 0;
 }

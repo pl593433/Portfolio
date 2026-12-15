@@ -9,7 +9,7 @@ import {
   db,
   hash,
   id,
-  limit,
+  retryAfterSeconds,
   owner,
   read,
   sessionKey,
@@ -38,6 +38,23 @@ async function handleWrite(req: NextRequest) {
   const op = req.nextUrl.searchParams.get("op") || "";
   const guest = ["login", "contact"].includes(op);
   if (!guest && !(await authorized())) return fail("Sign in again.", 401);
+  if (op === "workspace") {
+    return NextResponse.json(
+      {
+        content: read("draft"),
+        inbox: db()
+          .prepare(
+            "SELECT id, created, name, email, message FROM inbox ORDER BY id DESC",
+          )
+          .all(),
+        media: db()
+          .prepare("SELECT id FROM media")
+          .all()
+          .map((r) => "/media/" + r.id),
+      },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
   const max = guest ? 32000 : op === "upload" ? 5000000 : 1000000;
   if (!req.body || Number(req.headers.get("content-length")) > max)
     return fail("Invalid size.", 413);
@@ -55,19 +72,22 @@ async function handleWrite(req: NextRequest) {
   const sql = db();
   const ok = NextResponse.json({ ok: true });
   try {
-    if (
-      guest &&
-      limit(
-        op +
-          hash(
-            process.env.TRUST_PROXY === "true"
-              ? req.headers.get("x-real-ip") || "local"
-              : "local",
-          ).toString("hex"),
-        op === "login" ? 8 : 5,
-      )
-    )
-      return fail("Try again in ten minutes.", 429);
+    const client =
+      process.env.TRUST_PROXY === "true"
+        ? req.headers.get("x-real-ip") || "local"
+        : "local";
+    const key = guest ? op + hash(client).toString("hex") : "";
+    if (guest) {
+      const seconds = retryAfterSeconds(key, op === "login" ? 8 : 5);
+      if (seconds) {
+        const response = fail(
+          `Too many attempts. Try again in ${seconds} second${seconds === 1 ? "" : "s"}.`,
+          429,
+        );
+        response.headers.set("Retry-After", String(seconds));
+        return response;
+      }
+    }
     const body = op === "upload" ? {} : JSON.parse(bytes.toString());
     const audit = sql.prepare("INSERT INTO audit(event) VALUES (?)");
     if (op === "contact") {
@@ -94,6 +114,7 @@ async function handleWrite(req: NextRequest) {
         audit.run("failed login");
         return fail("Access denied.", 401);
       }
+      sql.prepare("DELETE FROM limits WHERE key=?").run(key);
       const token = id() + id();
       sql.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
       sql
