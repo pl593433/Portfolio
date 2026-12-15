@@ -654,6 +654,36 @@ textarea {
   min-height: 150px;
   resize: vertical;
 }
+.inner:has(.contact) {
+  padding-block: clamp(36px, 9svh, 104px);
+  min-height: auto;
+}
+.contact {
+  align-items: start;
+}
+.contact h1 {
+  margin: 0.18em 0 0.28em;
+}
+.contact .lead {
+  margin: 0;
+}
+.contact form {
+  display: grid;
+  gap: 16px;
+}
+.contact input,
+.contact textarea {
+  margin: 6px 0 0;
+  padding-block: 12px;
+}
+.contact textarea {
+  min-height: clamp(112px, 18svh, 180px);
+}
+.contact form p {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
 .editor {
   height: 48vh;
   font: 14px/1.5 monospace;
@@ -820,6 +850,22 @@ aside a {
   .wrap {
     width: 88%;
   }
+  .inner:has(.contact) {
+    padding-block: clamp(16px, 4svh, 36px);
+  }
+  .contact .lead {
+    font-size: 18px;
+    line-height: 1.4;
+  }
+  .contact input,
+  .contact textarea {
+    padding-block: 9px;
+    margin-top: 4px;
+  }
+  .contact .btn {
+    width: 100%;
+    font-size: 15px;
+  }
   :root {
     --bar: 68px;
   }
@@ -946,6 +992,35 @@ aside a {
   }
   .tabs button {
     padding: 0 12px;
+  }
+}
+@media (max-width: 760px) and (max-height: 740px) {
+  .inner:has(.contact) {
+    padding-top: 16px;
+  }
+  .split.contact {
+    gap: 16px;
+  }
+  .contact .lead {
+    font-size: 16px;
+    line-height: 1.35;
+  }
+  .contact form {
+    gap: 10px;
+  }
+  .contact textarea {
+    min-height: 88px;
+  }
+}
+@media (max-width: 760px) and (max-height: 600px) {
+  .contact label {
+    display: grid;
+    grid-template-columns: 4.75em 1fr;
+    align-items: baseline;
+  }
+  .contact input,
+  .contact textarea {
+    margin-top: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowDown, ArrowUpRight, Route } from "lucide-react";
 import { published, site } from "@/lib/server";
-import { journey } from "@/lib/content";
-import { pages } from "@/lib/navigation";
+
+import { isSierra, pages } from "@/lib/navigation";
 import { Nav, Mark } from "@/components/Nav";
 import { Effects, Artwork, Visual } from "@/components/Effects";
 import {
@@ -29,7 +29,9 @@ export async function generateMetadata(props: Props) {
   const title =
     path === "/"
       ? c.settings.title
-      : (note?.title || pages[path]) + " — " + c.profile.name;
+      : (note?.title || c.headings[path] || pages[path]) +
+        " — " +
+        c.profile.name;
   return {
     metadataBase: new URL(site),
     title,
@@ -56,7 +58,7 @@ function Rows({ list }: { list: string[][] }) {
 }
 export default async function Page(props: Props) {
   const { path, c, note } = await load(props),
-    { profile: p, sierra: s, learning, articles } = c;
+    { profile: p, sierra: s, learning, articles, copy } = c;
   const socials = Object.entries({
     GitHub: p.github,
     LinkedIn: p.linkedin,
@@ -68,16 +70,26 @@ export default async function Page(props: Props) {
   const extra = [
     ...articles.map((a) => ["/library/" + a.slug, a.title]),
     ...socials,
-    ...c.projects
-      .filter((a) => a.name !== "Sierra")
-      .map((a) => ["/projects", a.name]),
+    ...c.projects.filter((a) => !isSierra(a)).map((a) => ["/projects", a.name]),
   ];
-  const featured = c.projects.find((a) => a.name === "Sierra");
+  const featured = c.projects.find(isSierra);
+  const others = c.projects.filter((a) => !isSierra(a));
   const home = path === "/";
+  const heading = !home && !note && (
+    <>
+      <div className="eyebrow mono">
+        {p.name} / {path === "/sierra" ? "Flagship project" : "Portfolio"}
+      </div>
+      <h1>
+        {c.headings[path] ||
+          (path === "/research" ? "Trading & research" : pages[path])}
+      </h1>
+    </>
+  );
   const timeline = (
     <div className="timeline">
       <i className="track" />
-      <Rows list={journey} />
+      <Rows list={c.journey.map((a) => [a.title, a.description])} />
     </div>
   );
   const content = () => {
@@ -100,17 +112,15 @@ export default async function Page(props: Props) {
                       ))}
                     <b>.</b>
                   </h1>
-                  <h2>
-                    Independent Developer <span>&amp;</span> AI Builder
-                  </h2>
-                  <div className="second">Aspiring Quantitative Trader</div>
+                  <h2>{copy.role}</h2>
+                  <div className="second">{copy.aspiration}</div>
                   <p>{p.intro}</p>
                   <div className="cta">
                     <Link className="btn primary" href="/projects">
-                      Explore My Work <ArrowUpRight size={19} />
+                      {copy.workLink} <ArrowUpRight size={19} />
                     </Link>
                     <Link className="btn" href="/journey">
-                      <Route size={18} /> My Journey
+                      <Route size={18} /> {copy.journeyLink}
                     </Link>
                   </div>
                 </div>
@@ -127,7 +137,7 @@ export default async function Page(props: Props) {
             </section>
             <section className="block" id="focus">
               <div className="between">
-                <h2>Current focus</h2>
+                <h2>{copy.focusTitle}</h2>
                 <Go href="/learning">Learning log</Go>
               </div>
               <div className="focus">
@@ -146,31 +156,25 @@ export default async function Page(props: Props) {
                   <div className="eyebrow mono">
                     Featured project · {featured.status}
                   </div>
-                  <h2>Sierra</h2>
+                  <h2>{featured.name}</h2>
                   <p>{featured.description}</p>
-                  <Go href="/sierra">Inside Sierra</Go>
+                  <Go href="/sierra">Inside {featured?.name || "Sierra"}</Go>
                 </div>
                 <Visual />
               </section>
             )}
-            {c.projects.length > 1 && (
-              <Projects entries={c.projects.slice(1)} />
-            )}
+            {others.length > 0 && <Projects entries={others} />}
             <section className="block split reveal">
               <div>
                 <div className="mono">Learning journey</div>
-                <h2>My own curriculum</h2>
+                <h2>{copy.curriculumTitle}</h2>
                 <p>{p.bio}</p>
                 <Go href="/journey">Follow my journey</Go>
               </div>
               <div>
                 <div className="mono">Research</div>
-                <h2>Market studies</h2>
-                <p>
-                  How much information disappears when we smooth a time series?
-                  Explore the effect of changing the window size on a single
-                  spike.
-                </p>
+                <h2>{copy.researchTitle}</h2>
+                <p>{copy.researchSummary}</p>
                 <Go href="/research">Visit the lab</Go>
               </div>
             </section>
@@ -187,11 +191,8 @@ export default async function Page(props: Props) {
             <p className="lead">{p.bio}</p>
             <Rows
               list={[
-                ["How I learn", journey[1][1]],
-                [
-                  "What I value",
-                  "Independent thinking means checking my assumptions. If I can’t explain why a solution works, I have more to learn.",
-                ],
+                ["How I learn", copy.approach],
+                ["What I value", copy.values],
                 ["Looking ahead", p.vision],
               ]}
             />
@@ -203,14 +204,8 @@ export default async function Page(props: Props) {
           <>
             <div className="split">
               <div>
-                <p className="lead">
-                  I made this image through self-reflection. It’s the starting
-                  point for the design of this site.
-                </p>
-                <p>
-                  The white geometry sets the contrast. The small red star
-                  carries through to the details on each page.
-                </p>
+                <p className="lead">{copy.identityIntro}</p>
+                <p>{copy.identityDetail}</p>
               </div>
               <Artwork />
             </div>
@@ -225,7 +220,10 @@ export default async function Page(props: Props) {
         return (
           <>
             <Rows
-              list={learning.map((a) => [a.topic, a.status + " · " + a.next])}
+              list={
+                c.skills?.map((a) => [a.title, a.description]) ??
+                learning.map((a) => [a.topic, a.status + " · " + a.next])
+              }
             />
             <Go href="/learning">Open learning dashboard</Go>
           </>
@@ -235,11 +233,14 @@ export default async function Page(props: Props) {
       case "/vision":
         return (
           <>
-            <p className="lead">
-              Building intelligence. Engineering my future.
-            </p>
+            <p className="lead">{copy.visionIntro}</p>
             <p>{p.vision}</p>
-            <Rows list={journey.slice(-2)} />
+            <Rows
+              list={(c.goals ?? c.journey.slice(-2)).map((a) => [
+                a.title,
+                a.description,
+              ])}
+            />
             <Visual sigma />
           </>
         );
@@ -250,10 +251,7 @@ export default async function Page(props: Props) {
       case "/research":
         return (
           <>
-            <p className="lead">
-              I’m studying how markets work and how mathematical choices shape
-              the patterns we see.
-            </p>
+            <p className="lead">{copy.researchIntro}</p>
             <p>
               Educational research only. No investment advice or live trading.
             </p>
@@ -277,12 +275,10 @@ export default async function Page(props: Props) {
         );
       case "/contact":
         return (
-          <div className="split">
+          <div className="split contact">
             <div>
-              <p className="lead">
-                Have a question about Sierra, a research idea or something
-                you’re building?
-              </p>
+              {heading}
+              <p className="lead">{copy.contactIntro}</p>
               {socials.map(([url, label]) => (
                 <p key={url}>
                   <a href={url}>{label === "Email" ? p.email : label} ↗</a>
@@ -302,7 +298,8 @@ export default async function Page(props: Props) {
             <div className="split">
               <div>
                 <div className="eyebrow mono">
-                  Personal AI assistant · Active development
+                  {copy.sierraTagline}
+                  {featured && " · " + featured.status}
                 </div>
                 <p className="lead">{featured?.description}</p>
                 <p>
@@ -332,8 +329,8 @@ export default async function Page(props: Props) {
               <div className="mono">
                 Conceptual architecture · Proposed flows
               </div>
-              <h2>Inside Sierra</h2>
-              <Diagram />
+              <h2>Inside {featured?.name || "Sierra"}</h2>
+              <Diagram flows={c.flows} />
             </section>
             <Rows
               list={[
@@ -342,15 +339,9 @@ export default async function Page(props: Props) {
                   featured?.challenge ||
                     "Maintaining context across independent tasks.",
                 ],
-                [
-                  "Privacy goals",
-                  "Keep personal memory local, request the minimum access needed and keep market data read-only.",
-                ],
+                ["Privacy goals", copy.privacy],
                 ["Development timeline", featured?.history || "In development"],
-                [
-                  "Limitations",
-                  "No public assistant or verified demo is available. Planned capabilities may change.",
-                ],
+                ["Limitations", copy.limitations],
                 ...s.changelog.map((l) => [l.date, l.entry]),
               ]}
             />
@@ -400,14 +391,7 @@ export default async function Page(props: Props) {
         id="main"
         key={"main" + path}
       >
-        {!home && !note && (
-          <>
-            <div className="eyebrow mono">
-              {p.name} / {path === "/sierra" ? "Flagship project" : "Portfolio"}
-            </div>
-            <h1>{path === "/research" ? "Trading & research" : pages[path]}</h1>
-          </>
-        )}
+        {path !== "/contact" && heading}
         {content()}
       </main>
       <footer className="wrap">

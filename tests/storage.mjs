@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { start, origin, data } from "./server.mjs";
+import { start, origin, data, token } from "./server.mjs";
 
 const blocked = join(data, "file");
 writeFileSync(blocked, "not a directory");
 const unused = join(data, "must-not-exist");
 for (const [mode, overrides] of [
   ["fresh", { DATA_DIR: unused }],
+  ["login-limit", {}],
   [
     "vercel",
     {
@@ -31,7 +32,23 @@ for (const [mode, overrides] of [
     };
     assert.match(await get("/"), /Explore My Work/);
     const contact = await get("/contact");
-    if (mode === "fresh") {
+    if (mode === "login-limit") {
+      const login = (value) =>
+        fetch(origin + "/api?op=login", {
+          method: "POST",
+          headers: { origin, "x-portfolio": "1" },
+          body: JSON.stringify({ token: value }),
+        });
+      assert.equal((await login("invalid")).status, 401);
+      assert.equal((await login(token)).status, 200);
+      for (let i = 0; i < 8; i++)
+        assert.equal((await login("invalid")).status, 401);
+      const blocked = await login(token);
+      assert.equal(blocked.status, 429);
+      const seconds = Number(blocked.headers.get("retry-after"));
+      assert(seconds > 0 && seconds <= 600);
+      assert((await blocked.json()).error.includes(`${seconds} second`));
+    } else if (mode === "fresh") {
       assert.match(contact, /Send message/);
     } else {
       assert.match(contact, /contact form is currently unavailable/);

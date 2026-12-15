@@ -1,8 +1,9 @@
 import { chromium, firefox, webkit } from "playwright";
-import { start, origin, token } from "./server.mjs";
+import { start, origin, token, data } from "./server.mjs";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-const server = await start();
+import { join } from "node:path";
+import { once } from "node:events";
 const errors = [],
   results = [];
 const paths = [
@@ -123,6 +124,21 @@ async function inspect(engine) {
       .last()
       .waitFor();
     await go("/contact");
+    const submit = page.getByRole("button", { name: "Send message" });
+    for (const [width, height] of [
+      [1280, 720],
+      [320, 568],
+      [360, 640],
+      [390, 844],
+      [375, 820],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const box = await submit.boundingBox();
+      assert(
+        box && box.y >= 0 && box.y + box.height <= height,
+        `${name} ${width}×${height} should show Send message without scrolling`,
+      );
+    }
     await page.locator("[name=name]").fill("Browser test");
     await page.locator("[name=email]").fill("test@example.org");
     await page.locator("[name=message]").fill("Disposable message");
@@ -144,28 +160,78 @@ async function inspect(engine) {
       const path = await media.getAttribute("href");
       assert.equal((await fetch(origin + path)).status, 404);
       assert.equal((await page.request.get(origin + path)).status(), 200);
-      const editor = page.locator("textarea");
-      const obj = JSON.parse(await editor.inputValue());
-      obj.bio = "Private draft test";
-      await editor.fill(JSON.stringify(obj));
+      const choose = (title) =>
+        page
+          .locator(".ownerLayout aside")
+          .getByRole("button", { name: title, exact: true })
+          .click();
+      const field = (label) =>
+        page.getByRole("textbox", { name: label, exact: true });
+      const firstEntry = () => page.locator(".recordTitle").first().click();
+      await page.screenshot({ path: "reports/workspace-mobile.png" });
+      await page.setViewportSize({ width: 1280, height: 840 });
+      await page.screenshot({ path: "reports/workspace.png" });
+      const edits = [
+        ["Home", "/", "Professional headline"],
+        ["About", "/about", "Biography"],
+        ["Projects", "/projects", "Description"],
+        ["Research", "/research", "Research introduction"],
+        ["Library", "/library", "Article title"],
+        ["The Identity", "/identity", "Artwork introduction"],
+        ["Sierra", "/sierra", "Privacy goals"],
+        ["Skills", "/skills", "Title"],
+        ["Journey", "/journey", "Title"],
+        ["Learning Dashboard", "/learning", "Notes"],
+        ["Vision", "/vision", "Vision introduction"],
+        ["Contact", "/contact", "Contact introduction"],
+      ];
+      for (const [title, route, label] of edits) {
+        await choose(title);
+        if (route === "/skills") await page.getByRole("checkbox").uncheck();
+        if (
+          [
+            "/projects",
+            "/library",
+            "/skills",
+            "/journey",
+            "/learning",
+          ].includes(route)
+        )
+          await firstEntry();
+        await field(label).fill("Draft " + title);
+      }
+      await choose("Journey");
+      await click("+ Add milestone");
+      await field("Title").fill("New milestone");
+      await field("Description").fill("Timeline test");
       await click("Save draft");
       await page.getByText("Draft saved").waitFor();
-      assert(
-        !(await (await page.request.get(origin + "/about")).text()).includes(
-          obj.bio,
-        ),
-      );
+      await page.reload();
+      await choose("About");
+      assert.equal(await field("Biography").inputValue(), "Draft About");
+      const html = async (route) =>
+        (await page.request.get(origin + route)).text();
+      for (const [title, route] of edits)
+        assert(!(await html(route)).includes("Draft " + title), route);
       page.once("dialog", (d) => d.accept());
       await click("Publish");
       await page.getByText("Published", { exact: true }).waitFor();
-      assert(
-        (await (await page.request.get(origin + "/about")).text()).includes(
-          obj.bio,
-        ),
-      );
+      for (const [title, route] of edits)
+        assert((await html(route)).includes("Draft " + title), route);
+      assert((await html("/journey")).includes("New milestone"));
+      await page.setViewportSize({ width: 375, height: 820 });
     }
     await click("Sign out");
     await page.waitForSelector("[name=token]");
+    assert.equal(
+      (
+        await page.request.post(origin + "/api?op=workspace", {
+          headers: { origin, "X-Portfolio": "1" },
+          data: {},
+        })
+      ).status(),
+      401,
+    );
     assert.equal(
       (
         await page.request.post(origin + "/api?op=draft", {
@@ -220,15 +286,20 @@ async function inspect(engine) {
   }
 }
 try {
-  for (const b of [chromium, firefox, webkit])
+  for (const b of [chromium, firefox, webkit]) {
+    // Keep published fixtures from changing the next browser's starting content.
+    const server = await start({ DATA_DIR: join(data, b.name()) });
     try {
       await inspect(b);
     } catch (e) {
       console.error(e);
       errors.push([b.name(), String(e).slice(0, 320)]);
+    } finally {
+      server.kill();
+      await once(server, "exit");
     }
+  }
 } finally {
-  server.kill();
   writeFileSync(
     "reports/results.json",
     JSON.stringify({ results, errors }, null, 2),

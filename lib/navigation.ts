@@ -20,3 +20,7 @@ export const subjects =
   "Computer science|Programming|Java|Data structures|Algorithms|Artificial intelligence|Mathematics|Financial markets|Quantitative finance|System engineering|Psychology|Entrepreneurship|Research and experiments".split(
     "|",
   );
+
+export function isSierra(project: { name: string; flagship?: boolean }) {
+  return project.flagship ?? project.name === "Sierra";
+}

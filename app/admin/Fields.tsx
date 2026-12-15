@@ -1,0 +1,632 @@
+import { useState, type ReactNode } from "react";
+import { isSierra, pages } from "@/lib/navigation";
+import type { Content, Article } from "@/lib/content";
+
+const choices: Record<string, string[]> = {
+  data: ["None", "Historical", "Simulated", "Live"],
+  featureStatus: [
+    "Verified",
+    "Implemented but not independently verified",
+    "Partial",
+    "Experimental",
+    "Planned",
+  ],
+};
+const long = new Set([
+  "description",
+  "intro",
+  "bio",
+  "vision",
+  "approach",
+  "values",
+  "contactIntro",
+  "researchIntro",
+  "identityIntro",
+  "identityDetail",
+  "researchSummary",
+  "detail",
+  "body",
+  "privacy",
+  "limitations",
+  "entry",
+  "history",
+  "challenge",
+  "notes",
+  "next",
+]);
+type Change<T> = (next: T) => void;
+function fields<T extends object>(
+  obj: T,
+  change: Change<T>,
+  labels: Partial<Record<keyof T, string>>,
+  feature = false,
+) {
+  return Object.entries(labels).map(([key, label]) => {
+    const value = obj[key as keyof T];
+    const set = (v: unknown) => change({ ...obj, [key]: v });
+    const text = String(value ?? "");
+    const options =
+      choices[feature && key === "status" ? "featureStatus" : key];
+    return (
+      <label key={key}>
+        {String(label)}
+        {typeof value === "boolean" ? (
+          <input
+            type="checkbox"
+            checked={value}
+            onChange={(e) => set(e.target.checked)}
+          />
+        ) : options ? (
+          <select value={text} onChange={(e) => set(e.target.value)}>
+            {options.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        ) : Array.isArray(value) ? (
+          <textarea
+            rows={2}
+            value={value.join("\n")}
+            onChange={(e) =>
+              set(e.target.value ? e.target.value.split("\n") : [])
+            }
+          />
+        ) : long.has(key) ? (
+          <textarea
+            rows={key === "body" ? 14 : 3}
+            value={text}
+            onChange={(e) => set(e.target.value)}
+          />
+        ) : (
+          <input
+            type={
+              key === "date" || key === "updated"
+                ? "date"
+                : key === "solved"
+                  ? "number"
+                  : key === "email"
+                    ? "email"
+                    : "text"
+            }
+            min={key === "solved" ? 0 : undefined}
+            value={text}
+            onChange={(e) =>
+              set(
+                key === "solved"
+                  ? e.target.value === ""
+                    ? null
+                    : e.target.valueAsNumber
+                  : e.target.value,
+              )
+            }
+          />
+        )}
+      </label>
+    );
+  });
+}
+type Item = { name?: string; topic?: string; title?: string; entry?: string };
+function List<T extends Item>({
+  items,
+  change,
+  blank,
+  label,
+  render,
+  include = () => true,
+  protect = () => false,
+}: {
+  items: T[];
+  change: Change<T[]>;
+  blank: T;
+  label: string;
+  render: (item: T, set: Change<T>) => ReactNode;
+  include?: (item: T) => boolean;
+  protect?: (item: T) => boolean;
+}) {
+  const [active, open] = useState<number | null>(null);
+  const visible = items.map((_, i) => i).filter((i) => include(items[i]));
+  return (
+    <section className="records">
+      {visible.map((index, position) => {
+        const item = items[index];
+        const title =
+          item.name || item.title || item.topic || item.entry || "New " + label;
+        const move = (to: number) => {
+          const next = [...items],
+            other = visible[to];
+          [next[index], next[other]] = [next[other], next[index]];
+          change(next);
+          open(other);
+        };
+        return (
+          <div className="record" key={index}>
+            <button
+              className="recordTitle"
+              aria-expanded={active === index}
+              onClick={() => open(active === index ? null : index)}
+            >
+              {title}
+              <span aria-hidden>{active === index ? "−" : "+"}</span>
+            </button>
+            {active === index && (
+              <div className="recordBody">
+                {render(item, (next) =>
+                  change(items.map((v, j) => (j === index ? next : v))),
+                )}
+                <div className="recordActions">
+                  <button
+                    disabled={position === 0}
+                    onClick={() => move(position - 1)}
+                  >
+                    Move up
+                  </button>
+                  <button
+                    disabled={position === visible.length - 1}
+                    onClick={() => move(position + 1)}
+                  >
+                    Move down
+                  </button>
+                  {!protect(item) && (
+                    <button
+                      onClick={() => {
+                        if (
+                          confirm("Remove this " + label + " from your draft?")
+                        ) {
+                          change(items.filter((_, i) => i !== index));
+                          open(null);
+                        }
+                      }}
+                    >
+                      Remove {label}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <button
+        className="addRecord"
+        onClick={() => {
+          open(items.length);
+          change([...items, structuredClone(blank)]);
+        }}
+      >
+        + Add {label}
+      </button>
+    </section>
+  );
+}
+
+const project: Content["projects"][number] = {
+  name: "",
+  description: "",
+  category: "",
+  status: "",
+  image: "",
+  repo: "",
+  demo: "",
+  stack: "",
+  history: "",
+  challenge: "",
+  flagship: false,
+};
+const article: Article = {
+  title: "",
+  slug: "",
+  date: "",
+  updated: "",
+  body: "",
+  data: "None",
+  sources: [],
+  tags: [],
+  research: false,
+  published: false,
+  limitations: "",
+  category: "",
+};
+const row = { title: "", description: "" };
+const rowLabels = { title: "Title", description: "Description" };
+const projectLabels = {
+  name: "Project name",
+  category: "Category",
+  status: "Project status",
+  description: "Description",
+  stack: "Technology",
+  challenge: "Challenge",
+  history: "Development timeline",
+  image: "Image path",
+  repo: "Repository URL",
+  demo: "Demo URL",
+};
+
+export function PageFields({
+  page,
+  draft,
+  edit,
+}: {
+  page: string;
+  draft: Content;
+  edit: Change<Content>;
+}) {
+  const { profile, copy, projects, sierra, learning } = draft;
+  const update =
+    <K extends keyof Content>(key: K) =>
+    (value: Content[K]) =>
+      edit({ ...draft, [key]: value });
+  const profileFields = (
+    labels: Partial<Record<keyof Content["profile"], string>>,
+  ) => fields(profile, update("profile"), labels);
+  const words = (labels: Partial<Record<keyof Content["copy"], string>>) =>
+    fields(copy, update("copy"), labels);
+  const featured = projects.findIndex(isSierra);
+  const projectForm = (item: typeof project, set: Change<typeof project>) =>
+    fields(
+      item,
+      (next) => set({ ...next, flagship: isSierra(item) }),
+      projectLabels,
+    );
+  const research = page === "/research";
+  const linked = (
+    key: "goals" | "skills",
+    source: string,
+    defaults: Content["journey"],
+  ) => {
+    const rows = draft[key];
+    return (
+      <>
+        <label>
+          Use entries from {source}
+          <input
+            type="checkbox"
+            checked={rows === null}
+            onChange={(e) => {
+              if (
+                e.target.checked &&
+                !confirm("Replace custom entries with the linked list?")
+              )
+                return;
+              update(key)(e.target.checked ? null : defaults);
+            }}
+          />
+        </label>
+        {rows === null ? (
+          <p>Uncheck to edit a separate copy of these entries.</p>
+        ) : (
+          <List
+            label={key === "skills" ? "skill" : "goal"}
+            items={rows}
+            blank={row}
+            change={update(key)}
+            render={(item, set) => fields(item, set, rowLabels)}
+          />
+        )}
+      </>
+    );
+  };
+  function body() {
+    switch (page) {
+      case "/":
+        return (
+          <>
+            {profileFields({
+              name: "Display name",
+              philosophy: "Personal philosophy",
+              intro: "Introduction",
+            })}
+            {words({
+              role: "Professional headline",
+              aspiration: "Secondary headline",
+              workLink: "Projects button",
+              journeyLink: "Journey button",
+              focusTitle: "Current focus heading",
+              curriculumTitle: "Journey heading",
+              researchTitle: "Research heading",
+              researchSummary: "Research summary",
+            })}
+            <p>
+              Current focus shows the first three Learning Dashboard topics.
+              About and Projects supply the other highlights.
+            </p>
+            {fields(draft.settings, update("settings"), {
+              title: "Site title",
+              description: "Search description",
+            })}
+          </>
+        );
+      case "/about":
+        return (
+          <>
+            {profileFields({
+              bio: "Biography",
+              vision: "Looking ahead (also on Vision)",
+            })}
+            {words({ approach: "How I learn", values: "What I value" })}
+          </>
+        );
+      case "/projects":
+        return (
+          <List
+            items={projects}
+            label="project"
+            change={update("projects")}
+            blank={project}
+            protect={isSierra}
+            render={projectForm}
+          />
+        );
+      case "/research":
+      case "/library":
+        return (
+          <>
+            {research && words({ researchIntro: "Research introduction" })}
+            <p>
+              Published articles appear in Library. Enable Show in Research to
+              include an article on both pages. Use a unique lowercase slug with
+              letters, numbers and hyphens.
+            </p>
+            <List
+              items={draft.articles}
+              label="article"
+              change={update("articles")}
+              blank={{ ...article, research }}
+              include={(a) => !research || a.research}
+              render={(item, set) =>
+                fields(item, set, {
+                  title: "Article title",
+                  slug: "URL slug",
+                  category: "Category",
+                  tags: "Tags (one per line)",
+                  date: "Publication date",
+                  updated: "Last updated",
+                  body: "Article body (Markdown)",
+                  sources: "Source URLs (one per line)",
+                  data: "Data type",
+                  limitations: "Limitations",
+                  published: "Published (requires date)",
+                  research: "Show in Research",
+                })
+              }
+            />
+          </>
+        );
+      case "/identity":
+        return (
+          <>
+            {words({
+              identityIntro: "Artwork introduction",
+              identityDetail: "Design notes",
+            })}
+            <h3>Symbols</h3>
+            {Object.entries(profile.symbols).map(([name, value]) => (
+              <div key={name}>
+                <label>
+                  {name}
+                  <textarea
+                    value={value}
+                    onChange={(e) =>
+                      update("profile")({
+                        ...profile,
+                        symbols: { ...profile.symbols, [name]: e.target.value },
+                      })
+                    }
+                  />
+                </label>
+                <button
+                  onClick={() => {
+                    if (confirm("Remove this symbol?")) {
+                      const symbols = { ...profile.symbols };
+                      delete symbols[name];
+                      update("profile")({ ...profile, symbols });
+                    }
+                  }}
+                >
+                  Remove {name}
+                </button>
+              </div>
+            ))}
+            <button
+              onClick={() => {
+                const name = prompt("New symbol name")?.trim();
+                if (name && !(name in profile.symbols))
+                  update("profile")({
+                    ...profile,
+                    symbols: { ...profile.symbols, [name]: "" },
+                  });
+              }}
+            >
+              + Add symbol
+            </button>
+          </>
+        );
+      case "/sierra":
+        return (
+          <>
+            {words({
+              sierraTagline: "Project tagline",
+              privacy: "Privacy goals",
+              limitations: "Limitations",
+            })}
+            {featured >= 0 ? (
+              projectForm(projects[featured], (next) =>
+                update("projects")(
+                  projects.map((p, i) => (i === featured ? next : p)),
+                ),
+              )
+            ) : (
+              <button
+                onClick={() =>
+                  update("projects")([
+                    { ...project, name: "Sierra", flagship: true },
+                    ...projects,
+                  ])
+                }
+              >
+                Add Sierra project
+              </button>
+            )}
+            {fields(sierra, update("sierra"), {
+              stack: "Sierra technology",
+              screenshot: "Screenshot path",
+              video: "Video URL",
+            })}
+            <h3>Capability roadmap</h3>
+            <List
+              items={sierra.features}
+              label="feature"
+              blank={{ name: "", status: "Planned" as const, detail: "" }}
+              change={(features) => update("sierra")({ ...sierra, features })}
+              render={(item, set) =>
+                fields(
+                  item,
+                  set,
+                  {
+                    name: "Feature name",
+                    detail: "Details",
+                    status: "Capability status",
+                  },
+                  true,
+                )
+              }
+            />
+            <h3>Proposed flows</h3>
+            <List
+              items={draft.flows}
+              change={update("flows")}
+              label="flow"
+              blank={{ name: "", input: "", review: "", result: "" }}
+              protect={() => draft.flows.length === 1}
+              render={(item, set) =>
+                fields(item, set, {
+                  name: "Flow name",
+                  input: "Start",
+                  review: "Review",
+                  result: "Result",
+                })
+              }
+            />
+            <h3>Changelog</h3>
+            <List
+              items={sierra.changelog}
+              label="change"
+              blank={{ date: "", entry: "" }}
+              change={(changelog) => update("sierra")({ ...sierra, changelog })}
+              render={(item, set) =>
+                fields(item, set, { date: "Date", entry: "Change" })
+              }
+            />
+          </>
+        );
+      case "/skills":
+        return linked(
+          "skills",
+          "Learning Dashboard",
+          learning.map((a) => ({
+            title: a.topic,
+            description: [a.status, a.next].filter(Boolean).join(" · "),
+          })),
+        );
+      case "/journey":
+        return (
+          <List
+            items={draft.journey}
+            label="milestone"
+            change={update("journey")}
+            blank={row}
+            render={(item, set) => fields(item, set, rowLabels)}
+          />
+        );
+      case "/learning":
+        return (
+          <List
+            items={learning}
+            label="topic"
+            blank={{
+              topic: "",
+              category: "",
+              status: "",
+              next: "",
+              notes: "",
+              solved: null,
+              log: [],
+            }}
+            change={update("learning")}
+            render={(item, set) => (
+              <>
+                {fields(item, set, {
+                  topic: "Topic",
+                  category: "Category",
+                  status: "Status",
+                  next: "Next step",
+                  notes: "Notes",
+                  solved: "Problems solved",
+                })}
+                <List
+                  items={item.log}
+                  label="log entry"
+                  blank={{ date: "", entry: "", completed: false }}
+                  change={(log) => set({ ...item, log })}
+                  render={(entry, save) =>
+                    fields(entry, save, {
+                      date: "Date",
+                      entry: "Entry",
+                      completed: "Completed",
+                    })
+                  }
+                />
+              </>
+            )}
+          />
+        );
+      case "/vision":
+        return (
+          <>
+            {words({ visionIntro: "Vision introduction" })}
+            {profileFields({ vision: "Vision statement" })}
+            {linked(
+              "goals",
+              "the last two Journey milestones",
+              draft.journey.slice(-2),
+            )}
+          </>
+        );
+      case "/contact":
+        return (
+          <>
+            {words({ contactIntro: "Contact introduction" })}
+            {profileFields({
+              email: "Public email",
+              github: "GitHub URL",
+              linkedin: "LinkedIn URL",
+              resume: "Resume URL",
+            })}
+            {fields(draft.settings, update("settings"), {
+              contactOpen: "Accept messages locally",
+            })}
+          </>
+        );
+    }
+  }
+  return (
+    <>
+      {page !== "/" && (
+        <label>
+          Page heading
+          <input
+            value={draft.headings[page] ?? ""}
+            placeholder={
+              page === "/research" ? "Trading & research" : pages[page]
+            }
+            onChange={(e) => {
+              const headings = { ...draft.headings };
+              if (e.target.value) headings[page] = e.target.value;
+              else delete headings[page];
+              update("headings")(headings);
+            }}
+          />
+        </label>
+      )}
+      {body()}
+    </>
+  );
+}
