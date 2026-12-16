@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+
 import {
   ArrowUpRight,
   ChevronDown,
@@ -11,20 +11,6 @@ import {
   Terminal,
   Command,
 } from "lucide-react";
-import { pages } from "@/lib/navigation";
-const links = Object.entries(pages);
-const commands: Record<string, string> = {
-  help: "whoami · about · skills · projects · sierra · research · vision · contact · clear",
-  whoami: "Vedant · Independent Developer & AI Builder",
-  about: "Independent learner studying Java, algorithms and financial markets.",
-  skills:
-    "Java and DSA in progress. Exploring automation and quantitative finance.",
-  projects: "Sierra · active development",
-  sierra: "Personal AI assistant in development.",
-  research: "Mathematics and financial markets.",
-  vision: "Building intelligence. Engineering my future.",
-  contact: "Visit /contact to write to me.",
-};
 export function Mark() {
   return (
     <svg aria-hidden="true" viewBox="0 0 36 36" width="35" height="35">
@@ -40,13 +26,21 @@ export function Mark() {
   );
 }
 export function Nav({
+  current,
   extra,
+  links,
+  commands,
+  name,
   answers,
 }: {
+  current: string;
   extra: string[][];
+  links: string[][];
+  commands: Record<string, string>;
+  name: string;
   answers: string[][];
 }) {
-  const path = usePathname(),
+  const path = current,
     dialog = useRef<HTMLDialogElement>(null),
     input = useRef<HTMLInputElement>(null);
   const [mode, set] = useState("Search"),
@@ -106,19 +100,28 @@ export function Nav({
         <div className="wrap bar">
           <Link className="brand" href="/">
             <Mark />
-            Vedant
+            {name}
           </Link>
           <nav>
             {links.slice(0, 5).map(([url, name]) => (
               <Link
                 key={url}
-                aria-current={url === path ? "page" : undefined}
+                aria-current={
+                  url === path || (url !== "/" && path.startsWith(url + "/"))
+                    ? "page"
+                    : undefined
+                }
                 href={url}
               >
                 {name}
               </Link>
             ))}
-            <button onClick={() => open("Menu")}>
+            <button
+              className={
+                links.slice(5).some(([u]) => u === path) ? "current" : undefined
+              }
+              onClick={() => open("Menu")}
+            >
               More <ChevronDown size={14} />
             </button>
           </nav>
@@ -133,8 +136,13 @@ export function Nav({
                 <Command size={12} /> K
               </kbd>
             </button>
-            <Link className="talk" href="/contact">
-              Contact <ArrowUpRight size={16} />
+            <Link
+              className="talk"
+              aria-current={path === "/contact" ? "page" : undefined}
+              href="/contact"
+            >
+              {links.find(([url]) => url === "/contact")?.[1]}{" "}
+              <ArrowUpRight size={16} />
             </Link>
             <button
               aria-label="Menu"
@@ -160,6 +168,12 @@ export function Nav({
               <X />
             </button>
           </div>
+          {terminal && (
+            <p>
+              Simulated terminal · Type help for local portfolio commands. No
+              shell or assistant access.
+            </p>
+          )}
           {ask && (
             <p>
               Local search of public excerpts. Questions stay in your browser.
@@ -216,6 +230,11 @@ export function Nav({
               }}
             />
           )}
+          {mode === "Search" && (
+            <span className="sr" role="status">
+              {rows.length} matches. {rows[idx]?.[1]}
+            </span>
+          )}
           {terminal ? (
             <pre>{lines.join("\n")}</pre>
           ) : (
@@ -223,6 +242,7 @@ export function Nav({
               {(mode === "Menu" ? links : rows).map(([u, n, snippet], i) => (
                 <Link
                   key={i}
+                  aria-current={path === u ? "page" : undefined}
                   id={"option" + i}
                   className={mode !== "Menu" && idx === i ? "selected" : ""}
                   onClick={() => dialog.current?.close()}

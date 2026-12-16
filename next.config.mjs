@@ -16,6 +16,20 @@ export default {
           "X-Frame-Options": "DENY",
         }).map(([key, value]) => ({ key, value })),
       },
+      {
+        source: "/admin/preview",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: policy.replace(
+              "frame-ancestors 'none'",
+              "frame-ancestors 'self'",
+            ),
+          },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
     ];
   },
 };

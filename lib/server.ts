@@ -1,11 +1,11 @@
 import "server-only";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, statSync } from "node:fs";
+import { mkdirSync, statSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
-import { schema, seed, Content } from "./content";
+import { schema, draftSchema, seed, Content } from "./content";
 // Vercel must never open a local store, even if local settings were copied.
 const onVercel =
   process.env.VERCEL === "1" ||
@@ -14,13 +14,9 @@ const onVercel =
   !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 export const readOnly =
   onVercel || (process.env.STORAGE_MODE ?? "sqlite") !== "sqlite";
-export const site = new URL(
-  process.env.SITE_URL ||
-    (onVercel
-      ? "https://project-flax-one-77.vercel.app"
-      : "http://127.0.0.1:3000"),
-).origin;
-const dir = process.env.DATA_DIR || ".data";
+export const site = new URL(process.env.SITE_URL || "http://127.0.0.1:3000")
+  .origin;
+export const dir = process.env.DATA_DIR || ".data";
 const file = join(dir, "site.sqlite");
 let instance: DatabaseSync;
 export function db() {
@@ -28,15 +24,34 @@ export function db() {
   if (instance) return instance;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const sql = new DatabaseSync(file);
+  chmodSync(file, 0o600);
   try {
     sql.exec(`PRAGMA journal_mode=WAL;
  PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS content (key TEXT PRIMARY KEY, value TEXT);
  CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, bytes BLOB, published INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY, created TEXT DEFAULT CURRENT_TIMESTAMP,name TEXT,email TEXT,message TEXT);
+ CREATE TABLE IF NOT EXISTS revisions (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP, value TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS snapshots(id TEXT PRIMARY KEY, created TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS audit (created TEXT DEFAULT CURRENT_TIMESTAMP,event TEXT);
  CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, hits INTEGER, expires INTEGER);
  CREATE TABLE IF NOT EXISTS sessions (key TEXT PRIMARY KEY, expires INTEGER);`);
+    if (
+      !sql
+        .prepare("PRAGMA table_info(media)")
+        .all()
+        .some((c) => c.name === "mime")
+    )
+      sql.exec(
+        "ALTER TABLE media ADD COLUMN mime TEXT NOT NULL DEFAULT 'image/webp'",
+      );
+    if (
+      !sql
+        .prepare("PRAGMA table_info(inbox)")
+        .all()
+        .some((c) => c.name === "seen")
+    )
+      sql.exec("ALTER TABLE inbox ADD COLUMN seen INTEGER NOT NULL DEFAULT 0");
   } catch (error) {
     sql.close();
     throw error;
@@ -53,11 +68,14 @@ export function storageError(error: unknown) {
 
 export function read(key: "draft" | "public", sql = db()): Content {
   const row = sql.prepare("SELECT value FROM content WHERE key=?").get(key);
-  return row
-    ? schema.parse(JSON.parse(String(row.value)))
-    : key === "draft"
-      ? read("public", sql)
-      : seed;
+  if (!row) return key === "draft" ? read("public", sql) : seed;
+  const data = draftSchema.parse(JSON.parse(String(row.value)));
+  if (key === "draft") return data;
+  for (const feature of data.sierra.features) {
+    if (feature.status === "Verified" && !feature.evidence)
+      feature.status = "Implemented but not independently verified";
+  }
+  return schema.parse(data);
 }
 export const published = cache(() => {
   let c = seed;

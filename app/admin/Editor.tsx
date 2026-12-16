@@ -6,10 +6,16 @@ import type { Content } from "@/lib/content";
 import { PageFields } from "./Fields";
 import "./editor.css";
 
-type Workspace = {
+import { sections, keyFor, type VisualConfig } from "@/lib/layout";
+import { Preview } from "./Preview";
+import { Inspector, Layers } from "./Inspector";
+import { Recovery, type History } from "./Recovery";
+import { Tools, type Message } from "./Tools";
+type Workspace = History & {
   content: Content;
-  inbox: Record<string, string>[];
+  inbox: Message[];
   media: string[];
+  videos: string[];
 };
 export function Editor() {
   const [workspace, load] = useState<Workspace>(),
@@ -33,13 +39,49 @@ export function Editor() {
     <p role="status">{error || "Loading your draft…"}</p>
   );
 }
-function WorkspaceEditor({ content, inbox, media }: Workspace) {
+function WorkspaceEditor({
+  content,
+  inbox,
+  media,
+  videos,
+  ...initial
+}: Workspace) {
   const [draft, change] = useState(content),
     [page, select] = useState("/"),
     [busy, wait] = useState(false),
     [dirty, mark] = useState(false),
     [msg, set] = useState(""),
-    [files, update] = useState(media);
+    [history, record] = useState<History>(initial);
+  const [name, pick] = useState("Hero"),
+    [files, update] = useState(media),
+    [movies, video] = useState(videos);
+  const [past, remember] = useState<Content[]>([]),
+    [future, later] = useState<Content[]>([]);
+  const [saved, baseline] = useState(content);
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, []);
+  function choose(path: string) {
+    select(path);
+    pick(sections[path][0]);
+  }
+  const controls = {
+    page,
+    name,
+    v: draft.visual,
+    set: (patch: Partial<VisualConfig>) =>
+      edit({ ...draft, visual: { ...draft.visual, ...patch } }),
+  };
+  function travel(undo: boolean) {
+    const stack = undo ? past : future,
+      next = stack.at(-1);
+    if (!next) return;
+    remember(undo ? past.slice(0, -1) : [...past, draft]);
+    later(undo ? [...future, draft] : future.slice(0, -1));
+    change(next);
+    mark(JSON.stringify(next) !== JSON.stringify(saved));
+    set("");
+  }
   useEffect(() => {
     if (!dirty) return;
     function warn(e: BeforeUnloadEvent) {
@@ -50,11 +92,16 @@ function WorkspaceEditor({ content, inbox, media }: Workspace) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   function edit(next: Content) {
+    remember([...past.slice(-49), draft]);
+    later([]);
     change(next);
     mark(true);
     set("");
   }
-  async function save(op: "draft" | "publish") {
+  async function save(
+    op: "draft" | "publish" | "rollback" | "restore" | "backup",
+    id?: string | number,
+  ) {
     if (
       op === "publish" &&
       !confirm("Publish changes across all pages on this local site?")
@@ -62,9 +109,34 @@ function WorkspaceEditor({ content, inbox, media }: Workspace) {
       return;
     wait(true);
     try {
-      await send(op, draft);
+      const result = await send(op, {
+        id,
+        version: history.version,
+        content: op === "draft" || op === "publish" ? draft : undefined,
+      });
+      record(result);
+      if (op === "backup") {
+        set("Database backed up");
+        return;
+      }
+      if (op === "restore") {
+        location.reload();
+        return;
+      }
+      if (op === "rollback") {
+        remember([]);
+        later([]);
+      }
+      baseline(result.content);
+      change(result.content);
       mark(false);
-      set(op === "draft" ? "Draft saved" : "Published");
+      set(
+        op === "publish"
+          ? "Published"
+          : op === "rollback"
+            ? "Revision restored to draft"
+            : "Draft saved",
+      );
     } catch (e) {
       set(String(e));
     } finally {
@@ -100,18 +172,58 @@ function WorkspaceEditor({ content, inbox, media }: Workspace) {
         >
           Sign out
         </button>
+        <button disabled={!past.length || busy} onClick={() => travel(true)}>
+          Undo
+        </button>
+        <button disabled={!future.length || busy} onClick={() => travel(false)}>
+          Redo
+        </button>
+        <select
+          className="quickPage"
+          value={page}
+          aria-label="Choose page"
+          onChange={(e) => choose(e.target.value)}
+        >
+          {Object.entries(pages).map(([path, title]) => (
+            <option value={path} key={path}>
+              {title}
+            </option>
+          ))}
+        </select>
+        <a href="#assets">Media & inbox</a>
         <span role="status">
           {busy ? "Saving…" : msg || (dirty ? "Unsaved changes" : "")}
         </span>
       </div>
+      <Recovery
+        draft={draft}
+        history={history}
+        save={save}
+        edit={edit}
+        report={set}
+        busy={busy}
+        dirty={dirty}
+      />
       <div className="ownerLayout">
         <aside aria-label="Edit pages">
+          <fieldset disabled={busy}>
+            <Layers
+              {...controls}
+              pick={(n) => {
+                pick(n);
+                document
+                  .querySelector(".properties")
+                  ?.scrollTo({ top: 0, behavior: "instant" });
+              }}
+            />
+          </fieldset>
+          <div className="mono">Pages</div>
           {Object.entries(pages).map(([path, name]) => (
             <button
               key={path}
               aria-pressed={page === path}
               onClick={() => {
-                select(path);
+                choose(path);
                 window.scrollTo({ top: 0, behavior: "instant" });
               }}
             >
@@ -119,84 +231,72 @@ function WorkspaceEditor({ content, inbox, media }: Workspace) {
             </button>
           ))}
         </aside>
-        <div className="pageEditor">
-          <div className="between">
-            <h2>{pages[page]}</h2>
-            <a href={page} target="_blank" rel="noopener">
-              View published ↗
-            </a>
-          </div>
-          <p>
-            Save a private draft across all pages. Publish updates the local
-            site only.
-          </p>
-          <fieldset disabled={busy} key={page}>
-            <PageFields page={page} draft={draft} edit={edit} />
+        <Preview draft={draft} page={page} section={name} choose={choose} />
+        <div className="properties" key={page}>
+          <fieldset disabled={busy}>
+            <Inspector {...controls} files={files} videos={movies} />
           </fieldset>
+          <div className="pageEditor">
+            <div className="between">
+              <h2>{pages[page]}</h2>
+              <a href={page} target="_blank" rel="noopener">
+                View published ↗
+              </a>
+            </div>
+            <p>
+              Save a private draft across all pages. Publish updates the local
+              site only.
+            </p>
+            <fieldset disabled={busy} key={page}>
+              <PageFields page={page} draft={draft} edit={edit} />
+            </fieldset>
+          </div>
         </div>
       </div>
-      <div className="ownerTools">
-        <h2>Images</h2>
-        <p>
-          Upload a public-safe image, then paste its path into an image field.
-          Only referenced images become public on publish.
-        </p>
-        <input
-          aria-label="Upload image"
-          type="file"
-          accept="image/jpeg,image/webp,image/png"
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            if (file)
-              try {
-                const { path } = await send("upload", file);
-                update([...files, path]);
-              } catch (e) {
-                set(String(e));
-              }
-          }}
-        />
-        {files.map((f) => (
-          <div key={f}>
-            <a href={f} target="_blank" rel="noopener">
-              {f}
-            </a>
-            <button
-              onClick={async () => {
-                if (confirm("Remove if unpublished? Save draft first.")) {
-                  await send("remove", { id: f.split("/").pop() });
-                  location.reload();
-                }
-              }}
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        <h2>Inbox</h2>
-        {!inbox.length && <p>No messages.</p>}
-        {inbox.map((m) => (
-          <details key={m.id}>
-            <summary>
-              {m.created} · {m.name}
-            </summary>
-            <p>{m.email}</p>
-            <p>{m.message}</p>
-            <button
-              onClick={async () => {
-                if (
-                  confirm("Delete this message and reload? Save edits first.")
-                ) {
-                  await send("delete", { id: m.id });
-                  location.reload();
-                }
-              }}
-            >
-              Delete
-            </button>
-          </details>
-        ))}
-      </div>
+      <Tools
+        media={files}
+        videos={movies}
+        update={update}
+        video={video}
+        inbox={inbox}
+        report={set}
+        draft={draft}
+        apply={(src, isVideo) => {
+          const k = keyFor(page, name),
+            panel = draft.visual.panels[k] || {},
+            previous = panel.media;
+          if (previous && !confirm("Replace the section media in this draft?"))
+            return;
+          controls.set({
+            panels: {
+              ...draft.visual.panels,
+              [k]: {
+                ...panel,
+                media:
+                  previous?.video === isVideo
+                    ? { ...previous, src }
+                    : {
+                        src,
+                        video: isVideo,
+                        alt: "",
+                        caption: "",
+                        muted: true,
+                        autoplay: false,
+                        loop: false,
+                      },
+              },
+            },
+          });
+          document
+            .querySelector(".inspector details:nth-of-type(2)")
+            ?.setAttribute("open", "");
+          document
+            .querySelector(".inspector")
+            ?.scrollIntoView({ block: "center" });
+        }}
+        target={name}
+        busy={busy}
+      />
     </div>
   );
 }

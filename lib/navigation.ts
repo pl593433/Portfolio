@@ -13,7 +13,7 @@ export const pages: Record<string, string> = {
   "/contact": "Contact",
 };
 export const markets =
-  "Indian equities|Futures and options|Forex|Commodities|Cryptocurrency|Trading psychology|Risk management|Probability|Statistics|Quantitative mathematics|Strategy research|Backtesting|Market microstructure|Order flow|Liquidity|Volatility|Derivatives|High-frequency trading".split(
+  "Technical analysis|Indian equities|Futures and options|Forex|Commodities|Cryptocurrency|Trading psychology|Risk management|Probability|Statistics|Quantitative mathematics|Strategy research|Backtesting|Market microstructure|Order flow|Liquidity|Volatility|Derivatives|High-frequency trading".split(
     "|",
   );
 export const subjects =

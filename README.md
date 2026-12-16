@@ -1,127 +1,92 @@
-# Vedant — Personal Portfolio
+# Vedant · Engineering and quantitative research
 
-**Independent Developer & AI Builder** · Aspiring Quantitative Trader
+I’m learning Java and data structures independently, building Sierra as a personal AI assistant and studying financial markets. This portfolio collects my engineering decisions, study logs and reproducible mathematical experiments. It runs locally.
 
-*Think independently. Build intelligently.*
+[Local portfolio](http://127.0.0.1:3000) · [Owner workspace](http://127.0.0.1:3000/admin) · [Implementation and measurements](IMPLEMENTATION_REPORT.md)
 
-I built this site to keep my projects, learning notes and research in one place. My main project is Sierra, a personal AI assistant in development. Alongside it, I’m studying Java, data structures and algorithms, financial markets and quantitative finance.
+![Vedant’s original Sigma artwork beside the homepage introduction](docs/previews/home-desktop.png)
 
-**[Visit Live Portfolio](https://project-flax-one-77.vercel.app)** · [Deployment guide](DEPLOYMENT.md) · [Test report](TEST_REPORT.md)
+<table><tr><td width="25%"><img src="docs/previews/home-mobile.png" alt="Mobile homepage with the full artwork"></td><td><img src="docs/previews/sierra-desktop.png" alt="Sierra case study with the static waveform"></td></tr></table>
 
-The link targets the existing Vercel project. Its public configuration serves bundled content in read-only mode.
-
-## Preview
-
-![Desktop homepage with Vedant’s original Sigma artwork](docs/previews/desktop.webp)
-
-<table>
-<tr><th width="26%">Mobile</th><th>Sierra and the interactive Sigma</th></tr>
-<tr>
-<td><img src="docs/previews/mobile.webp" alt="Mobile homepage"></td>
-<td><img src="docs/previews/sierra.webp" alt="Sierra particle waveform"><br><img src="docs/previews/sigma.webp" alt="Three-dimensional metallic Sigma study"></td>
-</tr>
-</table>
-
-These screenshots come from the local production build. The Sierra waveform is an interactive visual study. It has no connection to my personal assistant.
-
-## Explore the portfolio
-
-- **Projects and identity** — View the original artwork at full size, explore Sierra’s proposed architecture and interact with a separate metallic Sigma. Reduced motion and devices without WebGL get static alternatives.
-- **Learning and research** — Search the learning dashboard, read Markdown notes with highlighted code and equations, or change the averaging window on a simulated data series.
-- **Navigation** — Press `Cmd+K` or `Ctrl+K` to search. The palette also offers local question matching and a simulated terminal with predefined commands.
-- **Publishing** — With local SQLite, the owner can edit structured content, save drafts, publish, manage images and read contact messages. Vercel disables these operations until durable storage is integrated.
-
-## Architecture
-
-```mermaid
-flowchart TD
-  Repo[GitHub main] -->|Git deployment| Host[Vercel]
-  Host --> App[Next.js App Router]
-  Dev[Local Node.js] --> App
-  App --> UI[Public frontend]
-  UI --> FX[GSAP, Three.js and Paper Shaders]
-  App --> Content[Public content layer]
-  Content -->|Vercel or fallback| Bundle[Bundled public content]
-  Content -->|Local published snapshot| DB[(SQLite)]
-  App -->|Local only| Admin[Private administration and inbox]
-  Admin --> DB
-  Content -. Future adapter .-> Remote[(Optional production database)]
-  Admin -. Future adapter .-> Remote
-```
-
-| Layer | Implementation |
-| --- | --- |
-| Application | Next.js 16 App Router, React 19, TypeScript, CSS |
-| Motion and rendering | GSAP ScrollTrigger, Three.js, React Three Fiber, Paper Shaders |
-| Notes and media | React Markdown, KaTeX, Highlight.js, Sharp |
-| Server | Node.js 24, built-in SQLite, Zod |
-| Verification | Playwright, axe-core, Lighthouse, ESLint |
+These Chromium screenshots use the bundled public content and reduced motion.
 
 ## Run locally
 
-Tested with **Node.js 24.16.0 and npm 11.13.0**. The project selects Node 24.x.
+Use Node.js 24.x. From the repository root on a fresh checkout run
 
 ```sh
-git clone https://github.com/pl593433/Portfolio.git
-cd Portfolio
 npm ci --ignore-scripts
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. No credentials are needed to browse. For the local owner workspace, copy `.env.example` to `.env.local`, generate a token with `openssl rand -hex 32`, set `OWNER_TOKEN` privately and restart. Sign in at `/admin`. Keep the token and database out of Git.
+Open [127.0.0.1 on port 3000](http://127.0.0.1:3000). Keep that exact origin when using forms. Browsing needs no token. If dependencies are already installed, just run `npm run dev`. To review the production build locally, stop the dev server and run `npm run build` followed by `npm start`.
 
-### Editing the portfolio
+## Owner setup
 
-In `/admin`, select a page and edit its fields. Expand a list entry to change its details or move it. Changes stay in the editor when switching pages. **Save draft** stores all page edits privately. **View published** opens the current public version. **Publish** applies all pages together to the local SQLite site. The hosted Vercel deployment remains read-only.
+Keep your existing `.env.local`. On first setup only, copy `.env.example` to `.env.local`, generate a secret with `openssl rand -hex 32` and set `OWNER_TOKEN` privately to its output. Restart the server and use that token at [/admin](http://127.0.0.1:3000/admin). A short or empty token disables access. After eight failed attempts within ten minutes, wait for the reported retry interval. Sessions last up to four hours.
 
-- Home shows the first three topics from Learning Dashboard. The biography comes from About.
-- Projects and Sierra share the featured project details. The Sierra editor also manages the roadmap, proposed flows, screenshots and changelog.
-- Library and Research share articles. Set a unique slug and publication date, then enable **Published**. Enable **Show in Research** to include the article on both pages.
-- Skills follows Learning Dashboard and Vision uses the last two Journey milestones by default. Uncheck **Use entries from** to edit a separate list.
-- The Identity editor changes descriptions and symbols. The original artwork stays unchanged. Contact controls the public links, introduction and local inbox availability.
+| Setting | Local use |
+| --- | --- |
+| SITE_URL | Defaults to http://127.0.0.1:3000. Used for origin checks, canonical URLs, robots and sitemap. |
+| STORAGE_MODE | Use `sqlite` for editing. `readonly` shows bundled content with writes disabled. |
+| DATA_DIR | Defaults to `.data`. Keep this private and outside all public asset paths. |
+| OWNER_TOKEN | At least 32 characters. Never put it in client code. |
+| TRUST_PROXY | Keep false on loopback. |
 
-### Configuration
+### Visual editing
 
-| Variable | Local | Vercel |
-| --- | --- | --- |
-| `SITE_URL` | Defaults to the loopback origin above | Defaults to the linked production origin. Override for a custom domain. |
-| `STORAGE_MODE` | `sqlite` by default, or `readonly` to preview public mode | Read-only enforced automatically |
-| `DATA_DIR` | Private storage directory, default `.data` | Unused |
-| `OWNER_TOKEN` | Required for owner login | Leave unset |
-| `TRUST_PROXY` | Keep false unless a trusted proxy overwrites the client IP header | Unused |
+![The local editor with section controls, a live desktop viewport and page properties](docs/previews/visual-editor.png)
 
-### Production build and tests
+1. Select a page and then a section on the left. On smaller screens use the page selector above the section list. Drag a row or use the up and down buttons. The eye button hides the section while keeping its draft fields. Contact keeps its compact column layout. At least one section stays visible on Home.
+2. Edit page fields or open the selected section’s content, media and motion settings. Use **Global design** for typography, heading scale, spacing, column width, buttons, radius, background and accent. Restore the design and section order independently.
+3. Use **Media & inbox** to upload a file privately. Check its preview, choose **Use in** for the selected section, then add alternative text. Add a caption, mobile override or video poster as needed. The attachment follows the section content. Original Sigma artwork remains fixed. Select a different upload to replace an attachment.
+4. The center preview renders the real site. Choose desktop, laptop, tablet, either phone orientation or custom dimensions from 280 to 2560 CSS pixels per side. Expand for more room. Internal links switch views. Contact submission and external navigation are blocked in the preview. Viewport checks use the current browser engine.
+5. Undo and redo apply to the current editing session, with up to 50 previous edits. Save a draft to persist it. Review the preview before publishing. A separate outline under **Draft preview, history and backups** shows all fields.
 
-```sh
-npm run build
-npm run check
-npm run lint
-npm start
-```
+### Editing and recovery
 
-Stop the server before running the following checks. Run them sequentially against the production build.
+- Select any of the twelve pages. Navigation labels and descriptions live under **Navigation and search metadata**. Home controls site metadata and draws its current focus from the first three learning topics. Skills and Vision can inherit other lists.
+- **Save draft** stores all page edits privately. **Preview draft** shows a field outline including incomplete and unpublished records. **View published** opens the public page. **Publish** validates and updates all public sections together. Disable Published for an unfinished article. Other incomplete required fields must be filled before publication.
+- For a project detail route, enter a unique lowercase slug. Sierra keeps its own route. Add actual evidence before assigning Verified. Record solved totals by topic and mark individual log entries complete to update learning progress.
+- Library and Research share Markdown articles. Add a slug, date, text and category. Use **Show in Research** for lab entries. Contact manages professional links and the local form. Messages stay in the SQLite inbox. No email is sent.
+- Upload PNG, JPEG or WebP up to 5 MB, or MP4 and WebM up to 32 MB. Image uploads are re-encoded. Video codecs must be supported by the viewing browser. Use section media for inline video and HTTPS for external resources. Only published references grant public access. Files referenced by saved revisions are protected from deletion.
+- **Export JSON** downloads the current draft, including private fields. Import validates it for review. Save separately. In a stale tab, export before reloading and reconcile with the newest revision.
+- **Roll back** restores an earlier draft. **Back up database** snapshots saved records including media and messages. **Restore database** also replaces the public version. Read the [recovery guide](DEPLOYMENT.md) before restoring.
 
-```sh
-export PLAYWRIGHT_BROWSERS_PATH="$PWD/.review/browsers"
-node_modules/.bin/playwright install chromium firefox webkit
-node tests/storage.mjs
-npm test
-node tests/performance.mjs
-```
+## Architecture
 
-## Deployment and status
+Next.js 16 App Router, React 19, TypeScript, Zod and Node SQLite power the site. The dynamic public route reads published content on the server. The owner workspace requests private data only after authentication. The API enforces origin, size, rate and session checks. The media route checks ownership or publication. SQLite uses WAL and initializes on first writer access.
 
-Vercel builds the repository root with the Next.js preset and `npm run build`. The site needs no database credentials for public browsing. To update that version, edit the public entries in [lib/content.ts](lib/content.ts) and deploy through `main`. Local database changes stay on the local machine.
-
-GitHub Pages serves static files and can pick this README as its entry point. Keep Pages disabled for this project. See [deployment and storage options](DEPLOYMENT.md) for the Vercel settings and a migration plan for remote writes.
-
-Sierra is under active development. Its diagrams are conceptual. The [implementation notes](IMPLEMENTATION_STATUS.md) cover remaining work and local editing.
+GSAP, Three.js, React Three Fiber and Paper Shaders provide optional motion with static alternatives. Search, the command palette and the simulated terminal use public data locally. Markdown uses React Markdown, KaTeX and highlight.js. The lab uses deterministic examples for moving averages, distributions, expected value, volatility, drawdowns and European call pricing. It has no connection to Sierra, live markets or a broker.
 
 ## Verification
 
-The local production build passed TypeScript, lint and Playwright checks in Chromium, Firefox and WebKit. Chromium covered nine widths from 320 to 1920 pixels. Selected automated accessibility checks found no violations.
+Stop any previous test server. Install Playwright browsers only if missing. Run checks sequentially from the root.
 
-The original local mobile Lighthouse run scored **100** in performance, accessibility and SEO, with a 1.52 s LCP. These measurements predate the hosting fix. No production Lighthouse score is claimed. See the [test scope and limitations](TEST_REPORT.md).
+```sh
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/.review/browsers"
+# First setup only, if needed
+node_modules/.bin/playwright install chromium firefox webkit
+npm run check
+npm run lint
+npm run build
+node tests/math.mjs
+node tests/storage.mjs
+node tests/recovery.mjs
+node tests/visual.mjs
+npm test
+node tests/performance.mjs
+DESKTOP=1 node tests/performance.mjs
+npm audit --offline --ignore-scripts
+```
+
+The integration suites generate temporary credentials and databases on loopback port 39117. Lighthouse also uses port 9227. Local output goes under ignored `reports/`. Offline auditing has limited advisory coverage.
+
+## Limitations and next steps
+
+Snapshots are sensitive unencrypted files. Keep the data directory, exports, credentials, messages and temporary browser profiles out of Git. A source ZIP does not include private content. The previous deployment was removed. Hosting is deferred.
+
+Future work includes owner-approved Sierra demonstrations, more research with sources, physical device and screen reader checks, and video caption tracks. See the [implementation register](IMPLEMENTATION_REGISTER.md).
 
 ## Author and rights
 

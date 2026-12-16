@@ -1,3 +1,5 @@
+import {visualSchema} from "./visual-schema";
+import { statuses, engineering, researchFields } from "./catalog";
 import { z } from "zod";
 const journey = [
   [
@@ -25,181 +27,242 @@ const journey = [
     "I want to understand how high-performance systems handle time-sensitive work, including high-frequency trading research.",
   ],
 ];
-const str = z.string().trim().max(4000),
-  required = str.min(1),
-  url = z.union([
-    z.literal(""),
-    z.url({ protocol: /^https$/ }),
-    z.string().regex(/^\/media\/[a-f0-9]{32}$/),
-  ]);
-const date = z.union([z.literal(""), z.iso.date()]);
-const row = z.object({ title: required, description: required });
-const copy = z.object({
-  role: required.default("Independent Developer & AI Builder"),
-  aspiration: str.default("Aspiring Quantitative Trader"),
-  workLink: required.default("Explore My Work"),
-  journeyLink: required.default("My Journey"),
-  focusTitle: required.default("Current focus"),
-  curriculumTitle: required.default("My own curriculum"),
-  researchTitle: required.default("Market studies"),
-  researchSummary: str.default(
-    "How much information disappears when we smooth a time series? Explore the effect of changing the window size on a single spike.",
-  ),
-  approach: required.default(journey[1][1]),
-  values: required.default(
-    "Independent thinking means checking my assumptions. If I can’t explain why a solution works, I have more to learn.",
-  ),
-  identityIntro: required.default(
-    "I made this image through self-reflection. It’s the starting point for the design of this site.",
-  ),
-  identityDetail: str.default(
-    "The white geometry sets the contrast. The small red star carries through to the details on each page.",
-  ),
-  visionIntro: required.default(
-    "Building intelligence. Engineering my future.",
-  ),
-  researchIntro: required.default(
-    "I’m studying how markets work and how mathematical choices shape the patterns we see.",
-  ),
-  contactIntro: required.default(
-    "Have a question about Sierra, a research idea or something you’re building?",
-  ),
-  sierraTagline: required.default("Personal AI assistant"),
-  privacy: required.default(
-    "Keep personal memory local, request the minimum access needed and keep market data read-only.",
-  ),
-  limitations: required.default(
-    "No public assistant or verified demo is available. Planned capabilities may change.",
-  ),
-});
-const pageContent = z.object({
-  copy: copy.prefault({}),
-  headings: z.record(z.string(), required).default({}),
-  journey: z
-    .array(row)
-    .default(journey.map(([title, description]) => ({ title, description }))),
-  skills: z.array(row).nullable().default(null),
-  goals: z.array(row).nullable().default(null),
-  flows: z
-    .array(
-      z.object({
-        name: required,
-        input: required,
-        review: required,
-        result: required,
-      }),
-    )
-    .min(1)
-    .default(
-      [
-        ["System", "Request", "Context check", "Response"],
-        ["Memory", "Candidate fact", "User review", "Editable record"],
-        ["Automation", "Proposed action", "Permission check", "Approved task"],
-        ["Research", "Read-only data", "Analysis", "Research note"],
-      ].map(([name, input, review, result]) => ({
-        name,
-        input,
-        review,
-        result,
-      })),
+function optionalText<T extends Record<string, string>>(keys: T) {
+  return Object.fromEntries(
+    Object.keys(keys).map((k) => [k, z.string().trim().max(12000).optional()]),
+  ) as { [K in keyof T]: z.ZodOptional<z.ZodString> };
+}
+function makeSchema(draft: boolean) {
+  const str = z.string().trim().max(4000),
+    required = draft ? str : str.min(1),
+    url = draft
+      ? str
+      : z.union([
+          z.literal(""),
+          z.url({ protocol: /^https$/ }),
+          z.string().regex(/^\/media\/[a-f0-9]{32}$/),
+        ]);
+  const date = draft ? str : z.union([z.literal(""), z.iso.date()]);
+  const row = z.object({ title: required, description: required });
+  const copy = z.object({
+    role: required.default("Independent Developer & AI Builder"),
+    aspiration: str.default("Aspiring Quantitative Trader"),
+    workLink: required.default("Explore My Work"),
+    journeyLink: required.default("My Journey"),
+    focusTitle: required.default("Current focus"),
+    curriculumTitle: required.default("My own curriculum"),
+    researchTitle: required.default("Market studies"),
+    researchSummary: str.default(
+      "How much information disappears when we smooth a time series? Explore the effect of changing the window size on a single spike.",
     ),
-});
-const schema = z
-  .object({
-    ...pageContent.shape,
-    profile: z.object({
-      name: required,
-      intro: required,
-      bio: required,
-      philosophy: required,
-      vision: required,
-      symbols: z.record(required, required),
-      email: z.union([z.email(), z.literal("")]),
-      github: url,
-      linkedin: url,
-      resume: url,
-    }),
-    settings: z.object({
-      title: required,
-      description: required,
-      contactOpen: z.boolean(),
-    }),
-    projects: z.array(
-      z.object({
-        flagship: z.boolean().optional(),
-        name: required,
-        category: required,
-        status: required,
-        description: required,
-        stack: str,
-        challenge: str,
-        history: str,
-        image: url,
-        repo: url,
-        demo: url,
-      }),
+    approach: required.default(journey[1][1]),
+    values: required.default(
+      "Independent thinking means checking my assumptions. If I can’t explain why a solution works, I have more to learn.",
     ),
-    sierra: z.object({
-      stack: str,
-      screenshot: url,
-      video: url,
-      features: z.array(
-        z.object({
-          name: required,
-          status: z.enum([
-            "Verified",
-            "Implemented but not independently verified",
-            "Partial",
-            "Experimental",
-            "Planned",
-          ]),
-          detail: required,
-        }),
-      ),
-      changelog: z.array(z.object({ date, entry: required })),
-    }),
-    learning: z.array(
-      z.object({
-        topic: required,
-        category: required,
-        status: required,
-        next: str,
-        notes: str,
-        solved: z.number().int().nonnegative().nullable(),
-        log: z.array(
-          z.object({ date, entry: required, completed: z.boolean() }),
-        ),
-      }),
+    identityIntro: required.default(
+      "I made this image through self-reflection. It’s the starting point for the design of this site.",
     ),
-    articles: z
+    identityDetail: str.default(
+      "The white geometry sets the contrast. The small red star carries through to the details on each page.",
+    ),
+    visionIntro: required.default(
+      "Building intelligence. Engineering my future.",
+    ),
+    researchIntro: required.default(
+      "I’m studying how markets work and how mathematical choices shape the patterns we see.",
+    ),
+    contactIntro: required.default(
+      "Have a question about Sierra, a research idea or something you’re building?",
+    ),
+    sierraTagline: required.default("Personal AI assistant"),
+    privacy: required.default(
+      "Keep personal memory local, request the minimum access needed and keep market data read-only.",
+    ),
+    limitations: required.default(
+      "No public assistant or verified demo is available. Planned capabilities may change.",
+    ),
+  });
+  const pageContent = z.object({
+    copy: copy.prefault({}),
+    headings: z.record(z.string(), required).default({}),
+    journey: z
+      .array(row)
+      .default(journey.map(([title, description]) => ({ title, description }))),
+    skills: z.array(row).nullable().default(null),
+    goals: z.array(row).nullable().default(null),
+    flows: z
       .array(
         z.object({
-          slug: z.string().regex(/^[a-z0-9-]+$/),
-          title: required,
-          category: required,
-          tags: z.array(required),
-          research: z.boolean(),
-          published: z.boolean(),
-          date,
-          updated: date,
-          body: z.string().min(1).max(100000),
-          sources: z.array(url),
-          limitations: str,
-          data: z.enum(["None", "Historical", "Simulated", "Live"]),
+          name: required,
+          input: required,
+          review: required,
+          result: required,
         }),
       )
-      .refine(
-        (a) =>
-          new Set(a.map((t) => t.slug)).size === a.length &&
-          a.every((t) => !t.published || t.date),
+      .min(1)
+      .default(
+        [
+          ["System", "Request", "Context check", "Response"],
+          ["Memory", "Candidate fact", "User review", "Editable record"],
+          [
+            "Automation",
+            "Proposed action",
+            "Permission check",
+            "Approved task",
+          ],
+          ["Research", "Read-only data", "Analysis", "Research note"],
+        ].map(([name, input, review, result]) => ({
+          name,
+          input,
+          review,
+          result,
+        })),
       ),
-  })
-  .strict();
-export { schema };
+  });
+  return z
+    .object({
+      ...pageContent.shape,
+      visual:visualSchema,
+      labels: z.record(z.string(), required.max(32)).default({}),
+      descriptions: z.record(z.string(), required.max(320)).default({}),
+      connections: z
+        .array(
+          z.object({
+            title: required,
+            href: draft ? str : z.url({ protocol: /^https$/ }),
+          }),
+        )
+        .default([]),
+      profile: z.object({
+        name: required,
+        intro: required,
+        bio: required,
+        philosophy: required,
+        vision: required,
+        symbols: z.record(required, required),
+        email: draft ? str : z.union([z.email(), z.literal("")]),
+        github: url,
+        linkedin: url,
+        resume: url,
+      }),
+      settings: z.object({
+        title: required,
+        description: required,
+        contactOpen: z.boolean(),
+      }),
+      projects: z.array(
+        z.object({
+          flagship: z.boolean().optional(),
+          slug: (draft ? str : z.string().regex(/^[a-z0-9-]*$/)).optional(),
+          ...optionalText(engineering),
+          gallery: z.array(url).optional(),
+          name: required,
+          category: required,
+          status: required,
+          description: required,
+          stack: str,
+          challenge: str,
+          history: str,
+          image: url,
+          repo: url,
+          demo: url,
+        }),
+      ),
+      sierra: z.object({
+        stack: str,
+        screenshot: url,
+        video: url,
+        features: z.array(
+          z.object({
+            name: required,
+            area: str.optional(),
+            evidence: str.optional(),
+            status: z.enum(statuses),
+            detail: required,
+          }),
+        ),
+        changelog: z.array(z.object({ date, entry: required })),
+      }),
+      learning: z.array(
+        z.object({
+          topic: required,
+          exercises: str.optional(),
+          association: str.optional(),
+          concepts: str.optional(),
+          category: required,
+          status: required,
+          next: str,
+          notes: str,
+          solved: z.number().int().nonnegative().nullable(),
+          log: z.array(
+            z.object({ date, entry: required, completed: z.boolean() }),
+          ),
+        }),
+      ),
+      articles: z
+        .array(
+          z.object({
+            ...optionalText(researchFields),
+            figure: url.optional(),
+            kind: str.optional(),
+            slug: draft ? str : z.string().regex(/^[a-z0-9-]+$/),
+            title: required,
+            category: required,
+            tags: z.array(required),
+            research: z.boolean(),
+            published: z.boolean(),
+            date,
+            updated: date,
+            body: z
+              .string()
+              .min(draft ? 0 : 1)
+              .max(100000),
+            sources: z.array(url),
+            limitations: str,
+            data: z.enum([
+              "None",
+              "Historical",
+              "Synthetic",
+              "Simulated",
+              "Educational",
+              "Live",
+            ]),
+          }),
+        )
+        .refine(
+          (a) =>
+            draft ||
+            (new Set(a.map((t) => t.slug)).size === a.length &&
+              a.every((t) => !t.published || (t.date && t.body.trim()))),
+          "Use unique slugs and provide a date and body for published articles.",
+        ),
+    })
+    .strict()
+    .superRefine((data, ctx) => {
+      if (draft) return;
+      const slugs = data.projects.map((p) => p.slug).filter(Boolean);
+      if (new Set(slugs).size !== slugs.length)
+        ctx.addIssue({
+          code: "custom",
+          path: ["projects"],
+          message: "Use a different URL slug for each case study.",
+        });
+      data.sierra.features.forEach((f, i) => {
+        if (f.status === "Verified" && !f.evidence)
+          ctx.addIssue({
+            code: "custom",
+            path: ["sierra", "features", i, "evidence"],
+            message:
+              "Provide verification evidence or choose a different status.",
+          });
+      });
+    });
+}
+export const schema = makeSchema(false),
+  draftSchema = makeSchema(true);
 export type Content = z.infer<typeof schema>;
 export type Article = Content["articles"][number];
-export const seed: Content = {
-  ...pageContent.parse({}),
+export const seed: Content = schema.parse({
   profile: {
     name: "Vedant",
     intro:
@@ -375,4 +438,4 @@ Change the window and watch the response to the spike. A smoother line can make 
         "Synthetic values only. This example measures smoothing and says nothing about future returns.",
     },
   ],
-};
+});
