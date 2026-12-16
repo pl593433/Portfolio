@@ -26,3 +26,7 @@ backups/
 .sierra/
 credentials*.json
 next-env.d.ts
+
+*.zip
+*.sqlite.enc
+*private-draft*.json

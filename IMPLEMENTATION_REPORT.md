@@ -41,9 +41,9 @@ Snapshots use SQLite VACUUM INTO. Restore validates the registered snapshot, mak
 
 The API checks the exact origin, custom header, request sizes and owner session for private actions. Hashed four-hour sessions use HttpOnly and strict same-site cookies with Secure on HTTPS. Existing rate limits, parameterized queries, image format checks, WebP conversion and permission restrictions remain. The editor receives private data through authenticated requests. Media access requires an explicit published reference or an authenticated owner. Raw Markdown HTML is skipped and KaTeX trust is disabled. New private directories request mode 0700 and database and snapshot files use 0600. Camera, microphone and geolocation remain disabled.
 
-No real owner credential, private message or assistant data was needed for tests. Local snapshots are sensitive and unencrypted. CSP still allows inline scripts and styles. The security review and offline dependency check cannot establish absence of vulnerabilities.
+No real owner credential, private message or assistant data was needed for tests. Local snapshots support optional encryption. The updated app uses script nonces and the static export uses hashes. Inline styles remain enabled. The security review and offline dependency check cannot establish absence of vulnerabilities.
 
-## 9. Measured performance
+## 9. Measured performance before the local security extension
 
 Single local production homepage runs with Lighthouse 13.8.0 in headless Chromium on loopback. Mobile uses Lighthouse simulated throttling. Desktop uses a 1440 × 900 viewport and provided conditions without added throttling. Scores are out of 100. Desktop and mobile conditions differ.
 
@@ -97,7 +97,7 @@ Hosting, remote storage and a production domain remain deferred. No GitHub push,
 
 ## 15. Recommended follow-up
 
-Review the workspace with real public-safe content. Test long articles and image galleries with a screen reader and a physical phone. Profile shared JavaScript and rendering over repeated runs. Consider video caption tracks, a stricter nonce-based CSP and encrypted independent backups.
+Review the workspace with real public-safe content. Test long articles and image galleries with a screen reader and a physical phone. Profile shared JavaScript and rendering over repeated runs. Consider video caption tracks and independent encrypted device backups.
 
 ## 16. Start locally
 
@@ -178,3 +178,26 @@ The visual editor controls predefined sections. Page identity, security messages
 - `tests/math.mjs`
 - `tests/recovery.mjs`
 - `tests/visual.mjs`
+
+## Phase 23 · Local administration and read-only releases
+
+The security update builds on the visual editor. Public hosting remains deferred. No production credentials, DNS settings, real inbox entries or project deployment were needed.
+
+### Boundaries and review
+
+- The editor is for loopback use. Keep the server bound to 127.0.0.1. Never tunnel or forward it to the internet. Non-loopback SITE_URL configurations disable persistence. The static distribution contains no admin application or write service.
+- The write API checks the host, Origin, custom header, Fetch Metadata when present, signed browser cookie and a request token bound to the current session. Forwarded client IP headers are ignored. An eight-attempt browser login window lasts one minute. An independent overall limit allows 60 login requests per minute. Local contact limits are five per ten minutes per browser and 30 per minute overall. Shared caps can still temporarily block requests. The owner can revoke other sessions.
+- Reviewed navigation, terminal, search, page rendering, Markdown, the live frame, form submissions and property editors. The simulated commands use a fixed lookup. Displayed text goes through React. Markdown skips raw HTML and JSON-LD escapes less-than characters. The preview frame checks parent communication and the editor rechecks authorization. This was a code and regression review, with no claim of exhaustive security certification.
+- Dynamic script nonces and per-document hashes for static pages support hydration. Inline style permissions remain for layout and animation. COOP and device restrictions apply locally. HTTPS metadata enables transport protections. Verify actual header support at hosting time. Private media stays no-store and local published media requires revalidation. Git path checks found only the sample environment file among the checked environment and data paths in available history. No comprehensive historical secret scan was performed.
+- New snapshot records store format, checksum and optional encryption metadata. AES-256-GCM is opt-in through an independent key. The database, temporary snapshot files and private JSON exports require local disk protection. Existing backups remain unchanged. Retention is owner-confirmed and preserves messages and media.
+- The previous assessment of a full table scan for MAX(id) was unsupported. Revision IDs use an integer primary key. Existing limit cleanup is retained. New storage counts help identify growth without deleting personal records.
+
+### Verification
+
+Node 24 checks, lint, webpack production build, deterministic math, fresh and legacy storage, visual editing, browser sessions, CSRF rejection, wrong-key rejection, snapshot tamper checks, column compatibility, revocation, restore and retention passed locally. Chromium, Firefox and WebKit regression runs reported no browser errors. An offline npm audit returned zero cached findings for 609 dependencies. Latest advisory coverage and live hosting behavior remain unverified.
+
+A single local production run measured mobile LCP 1,809 ms, CLS 0.00228 and TBT 28.5 ms with simulated throttling. Desktop under provided conditions measured 128 ms, 0.00280 and 0 ms. Script transfer was 206,033 bytes. These numbers describe the local Next.js homepage. They cannot predict a future host’s speed.
+
+The main additions are proxy.ts, lib/request.ts, lib/backups.ts, lib/export.ts, scripts/public-build.mjs, app/admin/Release.tsx and the security and export test suites. Updated integration points include the API, SQLite layer, workspace, media, administration, forms, site, page metadata, environment example, ignore rules, browser helpers and documentation.
+
+The final Chromium export test used the owner download button and a disposable publication. The extracted 184-file archive included a published project, its detail route and a published image. Checks found no owner token, draft marker, private image path, unpublished article marker, hidden panel marker, inbox marker, admin or write API. The static site loaded on a separate loopback server and passed project navigation and an interactive research exercise without browser errors. The test server decodes URL-encoded asset paths. Host the files at the domain root with ordinary URL decoding and directory indexes.

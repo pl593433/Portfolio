@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { published, site } from "@/lib/server";
 import { description, projectPath } from "@/lib/public";
 import { isSierra, pages } from "@/lib/navigation";
+import { pageNonce } from "@/lib/server";
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ route?: string[] }> };
 async function load({ params }: Props) {
@@ -66,6 +67,7 @@ export default async function Page(props: Props) {
         article={note && <Note note={note} all={c.articles} />}
       />
       <script
+        nonce={await pageNonce()}
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(

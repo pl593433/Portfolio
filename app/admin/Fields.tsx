@@ -1,3 +1,9 @@
+import { ConfirmAction } from "./ConfirmAction";
+import {
+  hasProjectData,
+  missingField,
+  projectRequired,
+} from "@/lib/project-edit";
 import { useState, type ReactNode } from "react";
 import {
   areas,
@@ -63,6 +69,8 @@ function fields<T extends object>(
   feature = false,
 ) {
   return Object.entries(labels).map(([key, label]) => {
+    const required =
+      labels === projectLabels && Object.hasOwn(projectRequired, key);
     const value = obj[key as keyof T] ?? (key === "gallery" ? [] : "");
     const list = feature && key === "name" ? "capability" : key;
     const set = (v: unknown) => change({ ...obj, [key]: v });
@@ -94,12 +102,16 @@ function fields<T extends object>(
           />
         ) : long.has(key) ? (
           <textarea
+            aria-required={required || undefined}
+            data-field={key}
             rows={key === "body" ? 14 : 3}
             value={text}
             onChange={(e) => set(e.target.value)}
           />
         ) : (
           <input
+            aria-required={required || undefined}
+            data-field={key}
             type={
               key === "date" || key === "updated"
                 ? "date"
@@ -136,6 +148,9 @@ function List<T extends Item>({
   render,
   include = () => true,
   protect = () => false,
+  initialIndex,
+  remove,
+  hint,
 }: {
   items: T[];
   change: Change<T[]>;
@@ -144,15 +159,19 @@ function List<T extends Item>({
   render: (item: T, set: Change<T>) => ReactNode;
   include?: (item: T) => boolean;
   protect?: (item: T) => boolean;
+  initialIndex?: number;
+  remove?: Change<T[]>;
+  hint?: (item: T) => ReactNode;
 }) {
-  const [active, open] = useState<number | null>(null);
+  const [active, open] = useState<number | null>(initialIndex ?? null);
   const [filter, setFilter] = useState("");
   const visible = items
     .map((_, i) => i)
     .filter(
       (i) =>
         include(items[i]) &&
-        (i === active ||
+        (items.length <= 4 ||
+          i === active ||
           JSON.stringify(items[i])
             .toLowerCase()
             .includes(filter.trim().toLowerCase())),
@@ -193,6 +212,7 @@ function List<T extends Item>({
               {title}
               <span aria-hidden>{active === index ? "−" : "+"}</span>
             </button>
+            {hint?.(item)}
             {active === index && (
               <div className="recordBody">
                 {render(item, (next) =>
@@ -211,7 +231,7 @@ function List<T extends Item>({
                   >
                     Move down
                   </button>
-                  {!protect(item) && (
+                  {!remove && !protect(item) && (
                     <button
                       onClick={() => {
                         if (
@@ -226,6 +246,20 @@ function List<T extends Item>({
                     </button>
                   )}
                 </div>
+                {remove && !protect(item) && (
+                  <ConfirmAction
+                    label={"Remove " + label}
+                    confirmation="Confirm removal"
+                    onConfirm={() => {
+                      remove(items.filter((_, i) => i !== index));
+                      setFilter("");
+                      open(null);
+                    }}
+                  >
+                    Remove “{title}” and save all current edits as a private
+                    draft? Publish separately to update the local site.
+                  </ConfirmAction>
+                )}
               </div>
             )}
           </div>
@@ -274,10 +308,7 @@ const article: Article = {
 const row = { title: "", description: "" };
 const rowLabels = { title: "Title", description: "Description" };
 const projectLabels = {
-  name: "Project name",
-  category: "Category",
-  status: "Project status",
-  description: "Description",
+  ...projectRequired,
   stack: "Technology",
   challenge: "Challenge",
   history: "Development timeline",
@@ -293,10 +324,14 @@ export function PageFields({
   page,
   draft,
   edit,
+  issue,
+  removeProject,
 }: {
   page: string;
   draft: Content;
   edit: Change<Content>;
+  issue?: { index: number; attempt: number };
+  removeProject: Change<Content["projects"]>;
 }) {
   const { profile, copy, projects, sierra, learning } = draft;
   const update =
@@ -396,6 +431,17 @@ export function PageFields({
       case "/projects":
         return (
           <List
+            key={issue?.attempt}
+            initialIndex={issue?.index}
+            remove={removeProject}
+            hint={(item) => {
+              if (!hasProjectData(item))
+                return <small>Empty project · skipped on publish</small>;
+              const field = missingField(item);
+              return field ? (
+                <small>Required to publish · {projectRequired[field]}</small>
+              ) : null;
+            }}
             items={projects}
             label="project"
             change={update("projects")}

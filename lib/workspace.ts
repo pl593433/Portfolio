@@ -1,8 +1,9 @@
 import "server-only";
-import { chmodSync, mkdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { backup, attach, usage } from "./backups";
+import { db, read } from "./server";
 import { z } from "zod";
-import { db, dir, read, id } from "./server";
+
+import { hasProjectData } from "./project-edit";
 import { schema, draftSchema, type Content } from "./content";
 
 function revision() {
@@ -15,13 +16,16 @@ function history() {
   const sql = db();
   return {
     version: revision(),
+    storage: usage(),
     revisions: sql
       .prepare(
         "SELECT id,kind,created FROM revisions ORDER BY id DESC LIMIT 40",
       )
       .all(),
     backups: sql
-      .prepare("SELECT id,created FROM snapshots ORDER BY rowid DESC")
+      .prepare(
+        "SELECT id,created,nonce IS NOT NULL AND nonce<>'' AS encrypted,digest IS NOT NULL AS checked FROM snapshots ORDER BY rowid DESC",
+      )
       .all(),
   };
 }
@@ -50,27 +54,7 @@ export function workspace() {
     sql.exec("COMMIT");
   }
 }
-function snapshotPath(key: string) {
-  return join(
-    dir,
-    "backups",
-    z
-      .string()
-      .regex(/^[a-f0-9]{32}$/)
-      .parse(key) + ".sqlite",
-  );
-}
-function backup() {
-  const key = id(),
-    file = snapshotPath(key);
-  mkdirSync(join(dir, "backups"), { recursive: true, mode: 0o700 });
-  const sql = db();
-  sql.prepare("VACUUM INTO ?").run(file);
-  chmodSync(file, 0o600);
-  sql.prepare("INSERT INTO snapshots(id) VALUES(?)").run(key);
-  sql.prepare("INSERT INTO audit(event) VALUES('backup')").run();
-}
-function referenced(content: Content) {
+export function referenced(content: Content) {
   const { profile, sierra, projects, articles } = content;
   return new Set(
     [
@@ -141,23 +125,33 @@ function publish(content: Content) {
 export function manage(op: string, body: Record<string, unknown>) {
   const sql = db();
   if (body.version !== revision()) return null;
+  if (op === "trim") {
+    if (body.confirm !== "keep-recent")
+      throw new RangeError("Confirm history cleanup first.");
+    backup();
+    sql.exec("BEGIN IMMEDIATE");
+    try {
+      if (body.version !== revision()) {
+        sql.exec("ROLLBACK");
+        return null;
+      }
+      sql.exec(
+        "DELETE FROM revisions WHERE id NOT IN (SELECT id FROM revisions ORDER BY id DESC LIMIT 40); DELETE FROM audit WHERE rowid NOT IN (SELECT rowid FROM audit ORDER BY rowid DESC LIMIT 999); DELETE FROM sessions WHERE expires<=unixepoch()*1000; DELETE FROM limits WHERE expires<=unixepoch()*1000; INSERT INTO audit(event) VALUES('history cleanup'); COMMIT",
+      );
+    } catch (error) {
+      sql.exec("ROLLBACK");
+      throw error;
+    }
+    return history();
+  }
   if (op === "backup") {
     backup();
     return history();
   }
   const restoring = op === "restore";
-  if (restoring) {
-    const key = z.string().parse(body.id);
-    const file = snapshotPath(key);
-    if (
-      !sql.prepare("SELECT 1 FROM snapshots WHERE id=?").get(key) ||
-      !statSync(file).isFile()
-    )
-      throw new RangeError("Backup unavailable.");
-    backup();
-    sql.prepare("ATTACH DATABASE ? AS recovery").run(file);
-  }
+  const recovery = restoring ? attach(z.string().parse(body.id)) : undefined;
   try {
+    if (recovery) backup();
     sql.exec("BEGIN IMMEDIATE");
     try {
       if (body.version !== revision()) {
@@ -174,31 +168,10 @@ export function manage(op: string, body: Record<string, unknown>) {
         record.run("Initial draft", current);
       }
       let content: Content;
-      if (restoring) {
-        if (
-          sql.prepare("PRAGMA recovery.quick_check").get()?.quick_check !== "ok"
-        )
-          throw new RangeError("Backup check failed.");
-        for (const table of ["content", "media", "inbox"]) {
-          if (
-            table === "media" &&
-            !sql
-              .prepare("PRAGMA recovery.table_info(media)")
-              .all()
-              .some((c) => c.name === "mime")
-          ) {
-            sql.exec(
-              "DELETE FROM main.media; INSERT INTO main.media(id,bytes,published) SELECT id,bytes,published FROM recovery.media",
-            );
-            continue;
-          }
+      if (recovery) {
+        for (const { table, columns, projection } of recovery.tables) {
           sql.exec(
-            "DELETE FROM main." +
-              table +
-              "; INSERT INTO main." +
-              table +
-              " SELECT * FROM recovery." +
-              table,
+            `DELETE FROM main.${table}; INSERT INTO main.${table}(${columns}) SELECT ${projection} FROM recovery.${table}`,
           );
         }
         content = read("draft");
@@ -213,6 +186,8 @@ export function manage(op: string, body: Record<string, unknown>) {
           input = JSON.parse(String(row.value));
         }
         content = draftSchema.parse(input);
+        if (op === "publish")
+          content.projects = content.projects.filter(hasProjectData);
         sql
           .prepare("INSERT OR REPLACE INTO content VALUES('draft',?)")
           .run(JSON.stringify(content));
@@ -228,6 +203,6 @@ export function manage(op: string, body: Record<string, unknown>) {
       throw error;
     }
   } finally {
-    if (restoring) sql.exec("DETACH DATABASE recovery");
+    recovery?.close();
   }
 }

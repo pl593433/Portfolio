@@ -40,7 +40,7 @@
 .ownerActions .btn {
   min-height: 44px;
 }
-.ownerActions button:nth-child(3) {
+.ownerActions > button:nth-of-type(3) {
   margin-left: auto;
   color: #bbb;
 }
@@ -116,7 +116,8 @@
   flex-wrap: wrap;
 }
 .workspace a,
-.addRecord {
+.addRecord,
+.recordBody > button[aria-haspopup="dialog"] {
   font-size: 14px;
   color: #ff918e;
 }
@@ -464,4 +465,27 @@
     min-height: 34px;
     font-size: 13px;
   }
+}
+.release[open] {
+  padding-bottom: 20px;
+}
+.release[open] label {
+  display: block;
+  max-width: 620px;
+}
+.release h2 {
+  margin-top: 14px;
+}
+.release summary {
+  color: #ffaaa4;
+}
+.workspace .actionPrompt {
+  margin: auto;
+  width: min(92vw, 460px);
+  padding: clamp(18px, 4vw, 32px);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.actionPrompt h3 {
+  margin-top: 0;
 }

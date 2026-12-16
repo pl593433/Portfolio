@@ -1,4 +1,4 @@
-import { authorized, readOnly } from "@/lib/server";
+import { authorized, localRequest } from "@/lib/server";
 import { Editor } from "./Editor";
 import { Form } from "@/components/Forms";
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export default async function Admin() {
   return (
     <main className="wrap inner">
       <h1>Owner workspace</h1>
-      {readOnly ? (
+      {!(await localRequest()) ? (
         <p>Administration is unavailable on this read-only deployment.</p>
       ) : (await authorized()) ? (
         <Editor />

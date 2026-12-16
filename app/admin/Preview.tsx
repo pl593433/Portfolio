@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { hasProjectData } from "@/lib/project-edit";
 import type { Content } from "@/lib/content";
 import { send } from "@/components/Forms";
 import { pages } from "@/lib/navigation";
@@ -97,7 +98,12 @@ export function Preview({
     let current = true;
     async function sync() {
       try {
-        const { content } = await send("validate", { content: draft });
+        const { content } = await send("validate", {
+          content: {
+            ...draft,
+            projects: draft.projects.filter(hasProjectData),
+          },
+        });
         if (!current) return;
         port?.postMessage({ draft: content, page: path, section });
         report("Live · private");

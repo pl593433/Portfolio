@@ -22,6 +22,8 @@ export async function start(overrides = {}) {
       env: {
         ...process.env,
         DATA_DIR: data,
+        BACKUP_KEY: "",
+        STORAGE_MODE: "sqlite",
         OWNER_TOKEN: token,
         SITE_URL: origin,
         ...overrides,
@@ -39,4 +41,17 @@ export async function start(overrides = {}) {
   }
   server.kill();
   throw Error("No response");
+}
+export async function requestHeaders(cookie = "") {
+  const res = await fetch(origin + "/api?op=csrf", {
+    headers: { cookie, "X-Portfolio": "1" },
+  });
+  if (!res.ok) throw Error("Could not initialize request");
+  const client = res.headers.get("set-cookie").split(";")[0];
+  return {
+    origin,
+    "X-Portfolio": "1",
+    "X-CSRF-Token": (await res.json()).csrf,
+    cookie: [cookie, client].filter(Boolean).join("; "),
+  };
 }

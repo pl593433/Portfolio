@@ -1,15 +1,33 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ArrowUpRight } from "lucide-react";
-export async function send(op: string, body: unknown) {
-  const r = await fetch("/api?op=" + op, {
-    method: "POST",
+let pending: Promise<string> | undefined;
+async function issue() {
+  const response = await fetch("/api?op=csrf", {
+    cache: "no-store",
     headers: { "X-Portfolio": "1" },
+  });
+  if (!response.ok) throw Error("Check the local site address and refresh.");
+  return (await response.json()).csrf as string;
+}
+export async function request(op: string, body: unknown) {
+  pending ??= issue().finally(() => {
+    pending = undefined;
+  });
+  const csrf = await pending;
+  const response = await fetch("/api?op=" + op, {
+    method: "POST",
+    headers: { "X-Portfolio": "1", "X-CSRF-Token": csrf },
     body: body instanceof File ? body : JSON.stringify(body),
   });
-  const data = await r.json();
-  if (!r.ok) throw Error(data.error);
-  return data;
+  if (!response.ok)
+    throw Object.assign(new Error((await response.json()).error), {
+      retry: Number(response.headers.get("retry-after")),
+    });
+  return response;
+}
+export async function send(op: string, body: unknown) {
+  return (await request(op, body)).json();
 }
 export function Form({
   login = false,
@@ -24,6 +42,12 @@ export function Form({
 }) {
   const [msg, set] = useState(""),
     [busy, wait] = useState(false);
+  const [seconds, count] = useState(0);
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = setTimeout(() => count(seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
   return (
     <form
       onSubmit={async (e) => {
@@ -33,7 +57,7 @@ export function Form({
           return;
         }
         const f = e.currentTarget;
-        if (busy) return;
+        if (busy || seconds) return;
         set("");
         wait(true);
         try {
@@ -47,7 +71,10 @@ export function Form({
             set("Message saved in Vedant’s inbox.");
           }
         } catch (e) {
-          set(String(e));
+          if (e instanceof Error && "retry" in e && Number(e.retry)) {
+            count(Number(e.retry));
+            set("");
+          } else set(String(e));
         } finally {
           wait(false);
         }
@@ -87,7 +114,11 @@ export function Form({
           <p>{hint}</p>
         </>
       )}
-      <button className="btn primary" disabled={busy} aria-busy={busy}>
+      <button
+        className="btn primary"
+        disabled={busy || seconds > 0}
+        aria-busy={busy}
+      >
         {busy
           ? login
             ? "Signing in…"
@@ -97,7 +128,9 @@ export function Form({
             : button}{" "}
         <ArrowUpRight size={17} />
       </button>
-      <p role="status">{msg}</p>
+      <p role="status">
+        {seconds ? `Too many attempts. Retry in ${seconds}s.` : msg}
+      </p>
     </form>
   );
 }

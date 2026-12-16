@@ -1,9 +1,9 @@
 import "server-only";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, statSync, chmodSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { schema, draftSchema, seed, Content } from "./content";
 // Vercel must never open a local store, even if local settings were copied.
@@ -12,17 +12,33 @@ const onVercel =
   !!process.env.VERCEL_ENV ||
   !!process.env.VERCEL_URL ||
   !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+const configured = new URL(process.env.SITE_URL || "http://127.0.0.1:3000");
+export const site = configured.origin;
 export const readOnly =
-  onVercel || (process.env.STORAGE_MODE ?? "sqlite") !== "sqlite";
-export const site = new URL(process.env.SITE_URL || "http://127.0.0.1:3000")
-  .origin;
+  !["127.0.0.1", "localhost", "[::1]"].includes(configured.hostname) ||
+  !["http:", "https:"].includes(configured.protocol) ||
+  !!(
+    configured.username ||
+    configured.password ||
+    configured.search ||
+    configured.hash
+  ) ||
+  configured.pathname !== "/" ||
+  onVercel ||
+  (process.env.STORAGE_MODE ?? "sqlite") !== "sqlite";
+export async function localRequest() {
+  return !readOnly && (await headers()).get("host") === configured.host;
+}
 export const dir = process.env.DATA_DIR || ".data";
 const file = join(dir, "site.sqlite");
 let instance: DatabaseSync;
 export function db() {
   if (readOnly) throw new Error("Local persistence disabled");
   if (instance) return instance;
+  if ((resolve(dir) + sep).startsWith(resolve("public") + sep))
+    throw new Error("Use private storage");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (resolve(dir) === resolve(".data")) chmodSync(dir, 0o700);
   const sql = new DatabaseSync(file);
   chmodSync(file, 0o600);
   try {
@@ -52,6 +68,19 @@ export function db() {
         .some((c) => c.name === "seen")
     )
       sql.exec("ALTER TABLE inbox ADD COLUMN seen INTEGER NOT NULL DEFAULT 0");
+    const existing = sql.prepare("PRAGMA table_info(snapshots)").all();
+    for (const [column, type] of [
+      ["digest", "TEXT"],
+      ["nonce", "TEXT"],
+      ["tag", "TEXT"],
+      ["format", "INTEGER DEFAULT 0"],
+    ]) {
+      if (!existing.some((row) => row.name === column))
+        sql.exec("ALTER TABLE snapshots ADD COLUMN " + column + " " + type);
+    }
+    sql.exec(
+      "CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires); CREATE INDEX IF NOT EXISTS limits_expiry ON limits(expires);",
+    );
   } catch (error) {
     sql.close();
     throw error;
@@ -116,22 +145,26 @@ export const sessionKey = async () =>
   ).toString("hex");
 export async function authorized() {
   return (
-    !readOnly &&
+    (await localRequest()) &&
     owner().length >= 32 &&
     !!db()
       .prepare("SELECT 1 FROM sessions WHERE key=? AND expires>?")
       .get(await sessionKey(), Date.now())
   );
 }
-export function retryAfterSeconds(key: string, max: number) {
+export function retryAfterSeconds(key: string, max: number, windowMs = 600000) {
   const now = Date.now();
   db().prepare("DELETE FROM limits WHERE expires<=?").run(now);
   const row = db()
     .prepare(
       "INSERT INTO limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET hits=hits+1 RETURNING hits, expires",
     )
-    .get(key, now + 600000);
+    .get(key, now + windowMs);
   return Number(row?.hits) > max
     ? Math.ceil((Number(row?.expires) - now) / 1000)
     : 0;
+}
+
+export async function pageNonce() {
+  return (await headers()).get("x-nonce") || undefined;
 }

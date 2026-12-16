@@ -3,12 +3,15 @@ import { useState, useEffect } from "react";
 import { send } from "@/components/Forms";
 import { pages } from "@/lib/navigation";
 import type { Content } from "@/lib/content";
+import { missingField, projectRequired } from "@/lib/project-edit";
+import { ConfirmAction } from "./ConfirmAction";
 import { PageFields } from "./Fields";
 import "./editor.css";
 
 import { sections, keyFor, type VisualConfig } from "@/lib/layout";
 import { Preview } from "./Preview";
 import { Inspector, Layers } from "./Inspector";
+import { Release } from "./Release";
 import { Recovery, type History } from "./Recovery";
 import { Tools, type Message } from "./Tools";
 type Workspace = History & {
@@ -61,7 +64,21 @@ function WorkspaceEditor({
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
+  const [issue, focusIssue] = useState<{
+    index: number;
+    field: string;
+    attempt: number;
+  }>();
+  useEffect(() => {
+    if (!issue) return;
+    const field = document.querySelector<HTMLElement>(
+      `.pageEditor [data-field="${issue.field}"]`,
+    );
+    field?.focus();
+    field?.scrollIntoView({ block: "center" });
+  }, [issue]);
   function choose(path: string) {
+    focusIssue(undefined);
     select(path);
     pick(sections[path][0]);
   }
@@ -98,23 +115,39 @@ function WorkspaceEditor({
     mark(true);
     set("");
   }
+  function validateProjects() {
+    const index = draft.projects.findIndex((p) => missingField(p));
+    if (index >= 0) {
+      const project = draft.projects[index];
+      const field = missingField(project)!;
+      choose("/projects");
+      focusIssue({ index, field, attempt: (issue?.attempt ?? 0) + 1 });
+      set(
+        `Project ${index + 1} — Fill in ${projectRequired[field]} before publishing.`,
+      );
+      return false;
+    }
+    return true;
+  }
   async function save(
-    op: "draft" | "publish" | "rollback" | "restore" | "backup",
+    op: "draft" | "publish" | "rollback" | "restore" | "backup" | "trim",
     id?: string | number,
+    removal?: Content,
   ) {
-    if (
-      op === "publish" &&
-      !confirm("Publish changes across all pages on this local site?")
-    )
-      return;
     wait(true);
     try {
       const result = await send(op, {
         id,
         version: history.version,
-        content: op === "draft" || op === "publish" ? draft : undefined,
+        confirm: op === "trim" ? "keep-recent" : undefined,
+        content:
+          op === "draft" || op === "publish" ? (removal ?? draft) : undefined,
       });
       record(result);
+      if (op === "trim") {
+        set("Safety snapshot saved and history trimmed");
+        return;
+      }
       if (op === "backup") {
         set("Database backed up");
         return;
@@ -127,6 +160,11 @@ function WorkspaceEditor({
         remember([]);
         later([]);
       }
+      if (removal) {
+        remember([...past.slice(-49), draft]);
+        later([]);
+      }
+      focusIssue(undefined);
       baseline(result.content);
       change(result.content);
       mark(false);
@@ -135,7 +173,9 @@ function WorkspaceEditor({
           ? "Published"
           : op === "rollback"
             ? "Revision restored to draft"
-            : "Draft saved",
+            : removal
+              ? "Project removed from draft. Publish to update the local site."
+              : "Draft saved",
       );
     } catch (e) {
       set(String(e));
@@ -153,9 +193,15 @@ function WorkspaceEditor({
         >
           Save draft
         </button>
-        <button disabled={busy} onClick={() => save("publish")}>
-          Publish
-        </button>
+        <ConfirmAction
+          label="Publish"
+          confirmation="Confirm publish"
+          disabled={busy}
+          validate={validateProjects}
+          onConfirm={() => save("publish")}
+        >
+          Publish changes across all pages on this local site?
+        </ConfirmAction>
         <button
           disabled={busy}
           onClick={async () => {
@@ -195,6 +241,7 @@ function WorkspaceEditor({
           {busy ? "Saving…" : msg || (dirty ? "Unsaved changes" : "")}
         </span>
       </div>
+      <Release busy={busy} />
       <Recovery
         draft={draft}
         history={history}
@@ -248,7 +295,15 @@ function WorkspaceEditor({
               site only.
             </p>
             <fieldset disabled={busy} key={page}>
-              <PageFields page={page} draft={draft} edit={edit} />
+              <PageFields
+                page={page}
+                draft={draft}
+                edit={edit}
+                issue={issue}
+                removeProject={(projects) =>
+                  save("draft", undefined, { ...draft, projects })
+                }
+              />
             </fieldset>
           </div>
         </div>
