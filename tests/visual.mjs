@@ -18,8 +18,15 @@ const button = (name) => page.getByRole("button", { name, exact: true });
 const click = (name) => button(name).click();
 const frame = page.frameLocator("iframe");
 const api = async (op, body = {}, status = 200) => {
+  const csrf = await page.request.get(origin + "/api?op=csrf", {
+    headers: { "X-Portfolio": "1" },
+  });
   const res = await page.request.post(origin + "/api?op=" + op, {
-    headers: { origin, "X-Portfolio": "1" },
+    headers: {
+      origin,
+      "X-Portfolio": "1",
+      "X-CSRF-Token": (await csrf.json()).csrf,
+    },
     data: body,
   });
   assert.equal(res.status(), status, op + " " + res.status());
@@ -119,8 +126,8 @@ try {
   await frame.getByText("Private visual fixture").waitFor();
   assert.equal((await order())[2], "Research");
   await button("Show Closing").waitFor();
-  confirm();
   await click("Publish");
+  await click("Confirm publish");
   await waitFor("Published");
   const html = await (await fetch(origin)).text();
   assert(
@@ -226,8 +233,8 @@ try {
   const path = await video.getAttribute("src");
   assert.equal((await fetch(origin + path)).status, 404);
   assert(await video.evaluate((el) => el.paused));
-  confirm();
   await click("Publish");
+  await click("Confirm publish");
   await waitFor("Published");
   const range = await fetch(origin + path, {
     headers: { Range: "bytes=0-15" },

@@ -1,9 +1,9 @@
-import { authorized, db, readOnly } from "@/lib/server";
+import { authorized, db, localRequest } from "@/lib/server";
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (readOnly)
+  if (!(await localRequest()))
     return new Response("Media storage unavailable.", { status: 503 });
   const row = db()
     .prepare("SELECT * FROM media WHERE id=?")
@@ -14,10 +14,18 @@ export async function GET(
     size = bytes.length;
   const headers = new Headers({
     "Content-Type": String(row.mime),
-    "Cache-Control": "private, no-store",
+    "Cache-Control": row.published
+      ? "public, no-cache, must-revalidate"
+      : "private, no-store",
     "Accept-Ranges": "bytes",
     "X-Content-Type-Options": "nosniff",
   });
+  if (row.published) {
+    const etag = '"' + row.id + '"';
+    headers.set("ETag", etag);
+    if (req.headers.get("if-none-match") === etag)
+      return new Response(null, { status: 304, headers });
+  }
   const range = req.headers.get("range");
   if (range) {
     const match = /^bytes=(\d*)-(\d*)$/.exec(range);

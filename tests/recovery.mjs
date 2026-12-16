@@ -1,3 +1,4 @@
+import { requestHeaders } from "./server.mjs";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, statSync } from "node:fs";
@@ -16,7 +17,7 @@ let server = await start(),
 async function post(op, body, status = 200) {
   const res = await fetch(origin + "/api?op=" + op, {
     method: "POST",
-    headers: { cookie, origin, "X-Portfolio": "1" },
+    headers: await requestHeaders(cookie),
     body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
   });
   const result = await res.json();

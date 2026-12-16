@@ -1,3 +1,4 @@
+import { requestHeaders } from "./server.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
@@ -33,10 +34,11 @@ for (const [mode, overrides] of [
     assert.match(await get("/"), /Explore My Work/);
     const contact = await get("/contact");
     if (mode === "login-limit") {
+      const headers = await requestHeaders();
       const login = (value) =>
         fetch(origin + "/api?op=login", {
           method: "POST",
-          headers: { origin, "x-portfolio": "1" },
+          headers,
           body: JSON.stringify({ token: value }),
         });
       assert.equal((await login("invalid")).status, 401);
@@ -44,9 +46,15 @@ for (const [mode, overrides] of [
       for (let i = 0; i < 8; i++)
         assert.equal((await login("invalid")).status, 401);
       const blocked = await login(token);
+      const other = await fetch(origin + "/api?op=login", {
+        method: "POST",
+        headers: await requestHeaders(),
+        body: JSON.stringify({ token }),
+      });
+      assert.equal(other.status, 200);
       assert.equal(blocked.status, 429);
       const seconds = Number(blocked.headers.get("retry-after"));
-      assert(seconds > 0 && seconds <= 600);
+      assert(seconds > 0 && seconds <= 60);
       assert((await blocked.json()).error.includes(`${seconds} second`));
     } else if (mode === "fresh") {
       assert.match(contact, /Send message/);
@@ -56,7 +64,7 @@ for (const [mode, overrides] of [
       if (mode === "failed-local") {
         const res = await fetch(origin + "/api?op=contact", {
           method: "POST",
-          headers: { origin, "x-portfolio": "1" },
+          headers: await requestHeaders(),
           body: "{}",
         });
         assert.equal(res.status, 503);

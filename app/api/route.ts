@@ -1,3 +1,6 @@
+import { attach } from "@/lib/backups";
+import { publicArchive } from "@/lib/export";
+import { allowed, bootstrap, verifiedClient } from "@/lib/request";
 import { videoType } from "@/lib/video";
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
@@ -20,6 +23,15 @@ import { draftSchema } from "@/lib/content";
 import { workspace, manage } from "@/lib/workspace";
 const fail = (error: string, status = 400) =>
   NextResponse.json({ error }, { status });
+export function GET(req: NextRequest) {
+  if (
+    readOnly ||
+    !allowed(req) ||
+    req.nextUrl.searchParams.get("op") !== "csrf"
+  )
+    return fail("Unavailable.", 403);
+  return bootstrap(req);
+}
 export async function POST(req: NextRequest) {
   if (readOnly)
     return fail("This deployment is read-only. Nothing was saved.", 503);
@@ -33,14 +45,13 @@ export async function POST(req: NextRequest) {
   }
 }
 async function handleWrite(req: NextRequest) {
-  if (
-    req.headers.get("origin") !== new URL(site).origin ||
-    req.headers.get("x-portfolio") !== "1"
-  )
+  if (req.headers.get("origin") !== new URL(site).origin || !allowed(req))
     return fail("Check site origin.", 403);
   const op = req.nextUrl.searchParams.get("op") || "";
   const guest = ["login", "contact"].includes(op);
   if (!guest && !(await authorized())) return fail("Sign in again.", 401);
+  const client = verifiedClient(req);
+  if (!client) return fail("Refresh the page to renew this request.", 403);
   if (op === "workspace") {
     return NextResponse.json(workspace(), {
       headers: { "Cache-Control": "private, no-store" },
@@ -63,13 +74,17 @@ async function handleWrite(req: NextRequest) {
   const sql = db();
   const ok = NextResponse.json({ ok: true });
   try {
-    const client =
-      process.env.TRUST_PROXY === "true"
-        ? req.headers.get("x-real-ip") || "local"
-        : "local";
-    const key = guest ? op + hash(client).toString("hex") : "";
+    const key = op + ":" + client;
     if (guest) {
-      const seconds = retryAfterSeconds(key, op === "login" ? 8 : 5);
+      const login = op === "login";
+      const globalWait = retryAfterSeconds(
+        "total:" + op,
+        login ? 60 : 30,
+        60000,
+      );
+      const seconds =
+        globalWait ||
+        retryAfterSeconds(key, login ? 8 : 5, login ? 60000 : 600000);
       if (seconds) {
         const response = fail(
           `Too many attempts. Try again in ${seconds} second${seconds === 1 ? "" : "s"}.`,
@@ -83,6 +98,23 @@ async function handleWrite(req: NextRequest) {
     if (!body || typeof body !== "object" || Array.isArray(body))
       return fail("Invalid request.");
     const audit = sql.prepare("INSERT INTO audit(event) VALUES (?)");
+    if (op === "inspect") {
+      const recovery = attach(z.string().parse(body.id));
+      try {
+        return NextResponse.json(
+          {
+            checked: recovery.checked,
+            counts: Object.fromEntries(
+              recovery.tables.map((t) => [t.table, t.count]),
+            ),
+          },
+          { headers: { "Cache-Control": "private, no-store" } },
+        );
+      } finally {
+        recovery.close();
+      }
+    }
+    if (op === "export") return await publicArchive(body.url);
     if (op === "validate")
       return NextResponse.json(
         { content: draftSchema.parse(body.content) },
@@ -134,6 +166,8 @@ async function handleWrite(req: NextRequest) {
         maxAge: 14400,
         path: "/",
       });
+    } else if (op === "revoke") {
+      sql.prepare("DELETE FROM sessions WHERE key<>?").run(await sessionKey());
     } else if (op === "logout") {
       sql.prepare("DELETE FROM sessions WHERE key=?").run(await sessionKey());
       ok.cookies.delete("session");
@@ -196,7 +230,7 @@ async function handleWrite(req: NextRequest) {
           409,
         );
     } else if (
-      ["draft", "publish", "backup", "restore", "rollback"].includes(op)
+      ["draft", "publish", "backup", "restore", "rollback", "trim"].includes(op)
     ) {
       const result = manage(op, body);
       if (!result)

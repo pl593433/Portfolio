@@ -441,7 +441,11 @@ export function Site({
               hint={cap("Form", 1)}
             />
           ) : (
-            <p>The contact form is currently unavailable.</p>
+            <p>
+              {socials.length
+                ? "Use the published links to get in touch."
+                : "The contact form is currently unavailable."}
+            </p>
           ),
         });
         return (

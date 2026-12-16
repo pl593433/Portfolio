@@ -23,7 +23,7 @@ Open [127.0.0.1 on port 3000](http://127.0.0.1:3000). Keep that exact origin whe
 
 ## Owner setup
 
-Keep your existing `.env.local`. On first setup only, copy `.env.example` to `.env.local`, generate a secret with `openssl rand -hex 32` and set `OWNER_TOKEN` privately to its output. Restart the server and use that token at [/admin](http://127.0.0.1:3000/admin). A short or empty token disables access. After eight failed attempts within ten minutes, wait for the reported retry interval. Sessions last up to four hours.
+Keep your existing `.env.local`. On first setup only, copy `.env.example` to `.env.local`, generate a secret with `openssl rand -hex 32` and set `OWNER_TOKEN` privately to its output. Restart the server and use that token at [/admin](http://127.0.0.1:3000/admin). A short or empty token disables access. After eight failed attempts in a one-minute window, the form displays the remaining wait. Successful sign-in clears that browser’s failed attempt count. Sessions last up to four hours.
 
 | Setting | Local use |
 | --- | --- |
@@ -31,7 +31,13 @@ Keep your existing `.env.local`. On first setup only, copy `.env.example` to `.e
 | STORAGE_MODE | Use `sqlite` for editing. `readonly` shows bundled content with writes disabled. |
 | DATA_DIR | Defaults to `.data`. Keep this private and outside all public asset paths. |
 | OWNER_TOKEN | At least 32 characters. Never put it in client code. |
-| TRUST_PROXY | Keep false on loopback. |
+| BACKUP_KEY | Optional separate 64-character hexadecimal key for new encrypted snapshots. Store an independent copy securely. |
+
+### Local admin and public redeploy
+
+The owner workspace stays on the Mac. To add a project after sharing your site, open **Projects**, add the entry, review the draft, and **Publish** locally. Then open **Export public portfolio** and choose **Download public ZIP**. If you already have a public HTTPS origin, enter it in this panel for canonical URLs and the sitemap. Keep SITE_URL pointed at loopback.
+
+The download is a static site built on this computer with the installed Node 24 dependencies and macOS ZIP utility. The public version has working project links and research tools. It contains published media and public contact links. Sign-in, write APIs, private drafts, the local inbox and database are excluded. Review the unzipped website through a local web server. Replace the previous static release at the same site when ready. No automatic deployment takes place. See [the release and recovery guide](DEPLOYMENT.md).
 
 ### Visual editing
 
@@ -47,6 +53,7 @@ Keep your existing `.env.local`. On first setup only, copy `.env.example` to `.e
 
 - Select any of the twelve pages. Navigation labels and descriptions live under **Navigation and search metadata**. Home controls site metadata and draws its current focus from the first three learning topics. Skills and Vision can inherit other lists.
 - **Save draft** stores all page edits privately. **Preview draft** shows a field outline including incomplete and unpublished records. **View published** opens the public page. **Publish** validates and updates all public sections together. Disable Published for an unfinished article. Other incomplete required fields must be filled before publication.
+- Projects require a name, category, status and description. **Publish** opens the first missing required project field and skips completely empty project rows. Confirming **Remove project** saves all current edits to the private draft. Choose **Publish** to apply the removal to the local site. To reverse a removal in the same session, choose **Undo**, then **Save draft**.
 - For a project detail route, enter a unique lowercase slug. Sierra keeps its own route. Add actual evidence before assigning Verified. Record solved totals by topic and mark individual log entries complete to update learning progress.
 - Library and Research share Markdown articles. Add a slug, date, text and category. Use **Show in Research** for lab entries. Contact manages professional links and the local form. Messages stay in the SQLite inbox. No email is sent.
 - Upload PNG, JPEG or WebP up to 5 MB, or MP4 and WebM up to 32 MB. Image uploads are re-encoded. Video codecs must be supported by the viewing browser. Use section media for inline video and HTTPS for external resources. Only published references grant public access. Files referenced by saved revisions are protected from deletion.
@@ -72,8 +79,11 @@ npm run lint
 npm run build
 node tests/math.mjs
 node tests/storage.mjs
+node tests/projects.mjs
 node tests/recovery.mjs
 node tests/visual.mjs
+node tests/security.mjs
+node tests/export.mjs
 npm test
 node tests/performance.mjs
 DESKTOP=1 node tests/performance.mjs
@@ -84,7 +94,7 @@ The integration suites generate temporary credentials and databases on loopback 
 
 ## Limitations and next steps
 
-Snapshots are sensitive unencrypted files. Keep the data directory, exports, credentials, messages and temporary browser profiles out of Git. A source ZIP does not include private content. The previous deployment was removed. Hosting is deferred.
+Snapshots are sensitive. They are unencrypted unless BACKUP_KEY was set at creation. Keep the data directory, credentials, private exports, messages and temporary browser profiles out of Git. Share only the reviewed public ZIP. Draft JSON contains unpublished data. The previous deployment was removed. Hosting is deferred.
 
 Future work includes owner-approved Sierra demonstrations, more research with sources, physical device and screen reader checks, and video caption tracks. See the [implementation register](IMPLEMENTATION_REGISTER.md).
 

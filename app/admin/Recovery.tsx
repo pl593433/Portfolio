@@ -4,7 +4,22 @@ import type { Content } from "@/lib/content";
 export type History = {
   version: number;
   revisions: { id: number; kind: string; created: string }[];
-  backups: { id: string; created: string }[];
+  storage: {
+    dbBytes: number;
+    backupBytes: number;
+    mediaBytes: number;
+    revisions: number;
+    audit: number;
+    messages: number;
+    sessions: number;
+    encrypted: boolean;
+  };
+  backups: {
+    id: string;
+    created: string;
+    encrypted: number;
+    checked: number;
+  }[];
 };
 function Outline({ value }: { value: unknown }) {
   if (value == null || value === "") return <em>Unset</em>;
@@ -33,12 +48,17 @@ export function Recovery({
 }: {
   draft: Content;
   history: History;
-  save: (op: "backup" | "restore" | "rollback", id?: string | number) => void;
+  save: (
+    op: "backup" | "restore" | "rollback" | "trim",
+    id?: string | number,
+  ) => void;
   edit: (draft: Content) => void;
   report: (s: string) => void;
   busy: boolean;
   dirty: boolean;
 }) {
+  const { storage } = history;
+  const size = (bytes: number) => (bytes / 1048576).toFixed(2) + " MiB";
   const preview = useRef<HTMLDialogElement>(null);
   return (
     <details className="recovery">
@@ -112,6 +132,50 @@ export function Recovery({
       {dirty && (
         <p>Save your current edits before importing or restoring content.</p>
       )}
+      <h3>Local storage and sessions</h3>
+      <p>
+        Database {size(storage.dbBytes)} including {size(storage.mediaBytes)} of
+        media · Snapshots {size(storage.backupBytes)} · {storage.messages}{" "}
+        messages · {storage.revisions} revisions · {storage.audit} audit events
+        · {storage.sessions} active sessions. Counts refresh when the workspace
+        loads or saves.
+      </p>
+      <p>
+        {storage.encrypted
+          ? "Snapshot encryption configured. Keep your original key safe."
+          : "New snapshots are unencrypted. Set a separate BACKUP_KEY to encrypt future snapshots."}
+      </p>
+      <div className="recordActions">
+        <button
+          disabled={busy}
+          onClick={async () => {
+            if (!confirm("Sign out every other owner session?")) return;
+            try {
+              await send("revoke", {});
+              report("Other sessions signed out");
+            } catch (error) {
+              report(String(error));
+            }
+          }}
+        >
+          Sign out other sessions
+        </button>
+        <button
+          disabled={
+            busy || dirty || (storage.revisions <= 40 && storage.audit <= 1000)
+          }
+          onClick={() => {
+            if (
+              confirm(
+                "Save a snapshot, then permanently remove older history from the active database? Keep the latest 40 revisions and 1,000 audit events. In-app restore does not reimport history. Messages and media stay untouched.",
+              )
+            )
+              save("trim");
+          }}
+        >
+          Trim older history
+        </button>
+      </div>
       <h3>Revision history</h3>
       <p>
         Rolling back loads an earlier version into the private draft. Publish
@@ -137,17 +201,24 @@ export function Recovery({
       {history.backups.map((b) => (
         <div className="between" key={b.id}>
           <span>
-            {b.created} UTC · {b.id.slice(0, 6)}
+            {b.created} UTC · {b.id.slice(0, 6)} ·{" "}
+            {b.encrypted ? "Encrypted" : "Unencrypted"} ·{" "}
+            {b.checked ? "Checksum recorded" : "Legacy"}
           </span>
           <button
             disabled={busy || dirty}
-            onClick={() => {
-              if (
-                confirm(
-                  "Replace published content, draft, media and inbox with this snapshot? A safety backup will be made first.",
+            onClick={async () => {
+              try {
+                const { counts, checked } = await send("inspect", { id: b.id });
+                if (
+                  confirm(
+                    `${checked ? "Checksum and integrity verified" : "Legacy snapshot without a checksum. Integrity check passed"}. Replace local content with ${counts.content} content records, ${counts.media} uploads and ${counts.inbox} messages? A safety backup will be made first.`,
+                  )
                 )
-              )
-                save("restore", b.id);
+                  save("restore", b.id);
+              } catch (error) {
+                report(String(error));
+              }
             }}
           >
             Restore database

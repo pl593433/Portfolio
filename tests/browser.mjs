@@ -1,7 +1,7 @@
 import { chromium, firefox, webkit } from "playwright";
 import { start, origin, token, data } from "./server.mjs";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { once } from "node:events";
 const errors = [],
@@ -81,7 +81,9 @@ async function inspect(engine) {
       if (path === "/library/binary-search")
         assert((await page.locator(".hljs").count()) > 0);
       if (name === "chromium") {
-        await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
+        await page.evaluate(
+          readFileSync("node_modules/axe-core/axe.min.js", "utf8"),
+        );
         const violations = await page.evaluate(async () =>
           (
             await axe.run({
@@ -209,7 +211,9 @@ async function inspect(engine) {
     }
     await page.setViewportSize({ width: 375, height: 820 });
     if (name === "chromium") {
-      await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
+      await page.evaluate(
+        readFileSync("node_modules/axe-core/axe.min.js", "utf8"),
+      );
       const violations = await page.evaluate(async () =>
         (
           await axe.run({
@@ -300,8 +304,8 @@ async function inspect(engine) {
         (await page.request.get(origin + route)).text();
       for (const [title, route] of edits)
         assert(!(await html(route)).includes("Draft " + title), route);
-      page.once("dialog", (d) => d.accept());
       await click("Publish");
+      await click("Confirm publish");
       await page.getByText("Published", { exact: true }).waitFor();
       for (const [title, route] of edits)
         assert((await html(route)).includes("Draft " + title), route);
