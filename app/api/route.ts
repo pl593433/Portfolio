@@ -1,3 +1,4 @@
+import { videoType } from "@/lib/video";
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -15,7 +16,8 @@ import {
   sessionKey,
   site,
 } from "@/lib/server";
-import { schema } from "@/lib/content";
+import { draftSchema } from "@/lib/content";
+import { workspace, manage } from "@/lib/workspace";
 const fail = (error: string, status = 400) =>
   NextResponse.json({ error }, { status });
 export async function POST(req: NextRequest) {
@@ -24,7 +26,8 @@ export async function POST(req: NextRequest) {
   try {
     return await handleWrite(req);
   } catch (error) {
-    if (!(error instanceof Error && "code" in error)) throw error;
+    if (error instanceof z.ZodError)
+      return fail("Check the saved content format.", 422);
     storageError(error);
     return fail("Storage unavailable. Please try again later.", 503);
   }
@@ -39,23 +42,11 @@ async function handleWrite(req: NextRequest) {
   const guest = ["login", "contact"].includes(op);
   if (!guest && !(await authorized())) return fail("Sign in again.", 401);
   if (op === "workspace") {
-    return NextResponse.json(
-      {
-        content: read("draft"),
-        inbox: db()
-          .prepare(
-            "SELECT id, created, name, email, message FROM inbox ORDER BY id DESC",
-          )
-          .all(),
-        media: db()
-          .prepare("SELECT id FROM media")
-          .all()
-          .map((r) => "/media/" + r.id),
-      },
-      { headers: { "Cache-Control": "private, no-store" } },
-    );
+    return NextResponse.json(workspace(), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   }
-  const max = guest ? 32000 : op === "upload" ? 5000000 : 1000000;
+  const max = guest ? 32000 : op === "upload" ? 32000000 : 1000000;
   if (!req.body || Number(req.headers.get("content-length")) > max)
     return fail("Invalid size.", 413);
   const chunks: Uint8Array[] = [];
@@ -89,9 +80,21 @@ async function handleWrite(req: NextRequest) {
       }
     }
     const body = op === "upload" ? {} : JSON.parse(bytes.toString());
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      return fail("Invalid request.");
     const audit = sql.prepare("INSERT INTO audit(event) VALUES (?)");
+    if (op === "validate")
+      return NextResponse.json(
+        { content: draftSchema.parse(body.content) },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
     if (op === "contact") {
-      if (!read("public").settings.contactOpen || body.website)
+      const live = read("public");
+      if (
+        !live.settings.contactOpen ||
+        live.visual.panels["/contact#Form"]?.hidden ||
+        body.website
+      )
         return fail("Form unavailable.");
       const m = z
         .object({
@@ -123,6 +126,7 @@ async function handleWrite(req: NextRequest) {
           hash(owner() + ":" + token).toString("hex"),
           Date.now() + 14400000,
         );
+      audit.run("login");
       ok.cookies.set("session", token, {
         httpOnly: true,
         secure: site.startsWith("https:"),
@@ -133,64 +137,81 @@ async function handleWrite(req: NextRequest) {
     } else if (op === "logout") {
       sql.prepare("DELETE FROM sessions WHERE key=?").run(await sessionKey());
       ok.cookies.delete("session");
+    } else if (op === "seen") {
+      sql
+        .prepare("UPDATE inbox SET seen=? WHERE id=?")
+        .run(
+          Number(z.boolean().parse(body.seen)),
+          z.number().int().parse(body.id),
+        );
     } else if (op === "delete") {
       sql
         .prepare("DELETE FROM inbox WHERE id=?")
         .run(z.number().int().parse(body.id));
     } else if (op === "upload") {
-      if (
-        !["jpeg", "png", "webp"].includes(
-          (await sharp(bytes, { limitInputPixels: 20000000 }).metadata())
-            .format || "",
-        )
-      )
-        return fail("Use PNG, JPEG or WebP.");
-      const key = id();
-      sql
-        .prepare("INSERT INTO media(id,bytes) VALUES (?,?)")
-        .run(
-          key,
-          await sharp(bytes)
+      const video = videoType(bytes);
+      let output = bytes;
+      if (!video) {
+        if (bytes.length > 5000000) return fail("Image limit is 5 MB.", 413);
+        try {
+          const image = sharp(bytes, { limitInputPixels: 20000000 });
+          if (
+            !["jpeg", "png", "webp"].includes(
+              (await image.metadata()).format || "",
+            )
+          )
+            return fail("Use PNG, JPEG, WebP, WebM or MP4.");
+          output = await image
             .rotate()
             .resize({ width: 2400, withoutEnlargement: true })
             .webp()
-            .toBuffer(),
-        );
-      audit.run("uploaded " + key);
-      return NextResponse.json({ path: "/media/" + key });
-    } else if (op === "remove") {
-      sql
-        .prepare("DELETE FROM media WHERE id=? AND published=0")
-        .run(z.string().parse(body.id));
-    } else if (op === "draft" || op === "publish") {
-      const content = schema.parse(body);
-      sql.exec("BEGIN IMMEDIATE");
-      try {
-        const save = sql.prepare("INSERT OR REPLACE INTO content VALUES (?,?)");
-        save.run("draft", JSON.stringify(content));
-        if (op === "publish") {
-          const visible = {
-            ...content,
-            articles: content.articles.filter((a) => a.published),
-          };
-          save.run("public", JSON.stringify(visible));
-          sql.exec("UPDATE media SET published=0");
-          for (const match of JSON.stringify(visible).matchAll(
-            /\/media\/([a-f0-9]{32})/g,
-          ))
-            sql
-              .prepare("UPDATE media SET published=1 WHERE id=?")
-              .run(match[1]);
+            .toBuffer();
+        } catch {
+          return fail("Invalid image or unsupported video.");
         }
-        sql.exec("COMMIT");
-      } catch (e) {
-        sql.exec("ROLLBACK");
-        throw e;
       }
+      const key = id();
+      sql
+        .prepare("INSERT INTO media(id,bytes,mime) VALUES (?,?,?)")
+        .run(key, output, video || "image/webp");
+      audit.run("uploaded " + key);
+      return NextResponse.json({ path: "/media/" + key, video: !!video });
+    } else if (op === "remove") {
+      if (
+        !sql
+          .prepare(
+            "DELETE FROM media WHERE id=? AND published=0 AND NOT EXISTS (SELECT 1 FROM content WHERE instr(value,'/media/'||?)>0) AND NOT EXISTS (SELECT 1 FROM revisions WHERE instr(value,'/media/'||?)>0)",
+          )
+          .run(
+            ...Array(3).fill(
+              z
+                .string()
+                .regex(/^[a-f0-9]{32}$/)
+                .parse(body.id),
+            ),
+          ).changes
+      )
+        return fail(
+          "Only unreferenced private uploads can be removed. Check saved drafts and revisions.",
+          409,
+        );
+    } else if (
+      ["draft", "publish", "backup", "restore", "rollback"].includes(op)
+    ) {
+      const result = manage(op, body);
+      if (!result)
+        return fail(
+          "Another tab saved changes. Export your edits before reloading.",
+          409,
+        );
+      return NextResponse.json(result, {
+        headers: { "Cache-Control": "private, no-store" },
+      });
     } else return fail("Unknown operation.");
     audit.run(op);
     return ok;
   } catch (e) {
+    if (e instanceof RangeError) return fail(e.message);
     if (e instanceof Error && "code" in e) throw e;
     return fail(
       e instanceof z.ZodError

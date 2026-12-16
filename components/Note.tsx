@@ -6,6 +6,8 @@ import "katex/dist/katex.min.css";
 import "highlight.js/styles/github-dark.css";
 import Link from "next/link";
 import { Chart, Share } from "./Explore";
+import { researchFields } from "@/lib/catalog";
+import { EvidenceImage } from "./Study";
 import type { Article } from "@/lib/content";
 export function Note({ note: a, all }: { note: Article; all: Article[] }) {
   const headings = [...a.body.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
@@ -18,23 +20,38 @@ export function Note({ note: a, all }: { note: Article; all: Article[] }) {
   return (
     <article>
       <p className="mono">
+        {a.kind && a.kind + " · "}
         {a.category} · {a.date}
         {a.updated && " · Updated " + a.updated}
       </p>
       <h1>{a.title}</h1>
       <p>{a.tags.join(" / ")}</p>
-      <aside>
-        {headings.map((h, i) => (
-          <a href={"#part" + i} key={i}>
-            {h}
-          </a>
-        ))}
-      </aside>
+      {headings.length > 0 && (
+        <aside>
+          {headings.map((h, i) => (
+            <a href={"#part" + i} key={i}>
+              {h}
+            </a>
+          ))}
+        </aside>
+      )}
       {a.data !== "None" && <p>Data · {a.data}</p>}
+      {Object.entries(researchFields).map(([key, label]) => {
+        const value = a[key as keyof typeof researchFields];
+        return value ? (
+          <section key={key}>
+            <h2>{label}</h2>
+            <p>{value}</p>
+          </section>
+        ) : null;
+      })}
+      {a.figure && <EvidenceImage src={a.figure} alt={a.title + " figure"} />}
       <Markdown
+        skipHtml
         remarkPlugins={[math]}
         rehypePlugins={[[katex, { trust: false, strict: "error" }], highlight]}
         components={{
+          h1: ({ children }) => <h2>{children}</h2>,
           h2: ({ children }) => {
             const id = "part" + index++;
             return <h2 id={id}>{children}</h2>;

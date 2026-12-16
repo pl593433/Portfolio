@@ -1,3 +1,6 @@
+> Historical baseline only. See [the current implementation report](IMPLEMENTATION_REPORT.md) for the latest verification.
+
+
 # Verification · 14 December 2026
 
 ## Build and provenance

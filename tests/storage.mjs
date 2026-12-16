@@ -71,6 +71,12 @@ for (const [mode, overrides] of [
           "delete",
           "remove",
           "logout",
+          "workspace",
+          "validate",
+          "seen",
+          "backup",
+          "restore",
+          "rollback",
         ]) {
           const res = await fetch(origin + "/api?op=" + op, {
             method: "POST",
@@ -89,7 +95,7 @@ for (const [mode, overrides] of [
       assert.ok(pages.length >= 14);
       for (const [, url] of pages) {
         const u = new URL(url);
-        assert.equal(u.origin, "https://project-flax-one-77.vercel.app");
+        assert.equal(u.origin, "http://127.0.0.1:3000");
         await get(u.pathname);
       }
       await get("/robots.txt");

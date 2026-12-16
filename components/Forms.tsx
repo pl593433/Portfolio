@@ -11,14 +11,30 @@ export async function send(op: string, body: unknown) {
   if (!r.ok) throw Error(data.error);
   return data;
 }
-export function Form({ login = false }: { login?: boolean }) {
+export function Form({
+  login = false,
+  preview = false,
+  button = "Send message",
+  hint = "Your details go to a private inbox so I can reply.",
+}: {
+  login?: boolean;
+  preview?: boolean;
+  button?: string;
+  hint?: string;
+}) {
   const [msg, set] = useState(""),
     [busy, wait] = useState(false);
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
+        if (preview) {
+          set("Preview only. No message sent.");
+          return;
+        }
         const f = e.currentTarget;
+        if (busy) return;
+        set("");
         wait(true);
         try {
           await send(
@@ -68,11 +84,18 @@ export function Form({ login = false }: { login?: boolean }) {
             Message
             <textarea name="message" minLength={5} maxLength={3000} required />
           </label>
-          <p>Your details go to a private inbox so I can reply.</p>
+          <p>{hint}</p>
         </>
       )}
-      <button className="btn primary" disabled={busy}>
-        {login ? "Sign in" : "Send message"} <ArrowUpRight size={17} />
+      <button className="btn primary" disabled={busy} aria-busy={busy}>
+        {busy
+          ? login
+            ? "Signing in…"
+            : "Saving…"
+          : login
+            ? "Sign in"
+            : button}{" "}
+        <ArrowUpRight size={17} />
       </button>
       <p role="status">{msg}</p>
     </form>

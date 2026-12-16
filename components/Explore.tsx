@@ -3,12 +3,16 @@ import { Visual } from "./Effects";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, Search } from "lucide-react";
-import { subjects, markets, isSierra } from "@/lib/navigation";
+import { movingAverage } from "@/lib/math";
+import { engineering } from "@/lib/catalog";
+import { projectPath } from "@/lib/public";
+import { isSierra } from "@/lib/navigation";
 import type { Content } from "@/lib/content";
 type Item = {
   title: string;
   category: string;
   keywords?: string;
+  facets?: string[];
   detail: React.ReactNode;
   href?: string;
   meta: string;
@@ -16,18 +20,18 @@ type Item = {
 function Filter({
   items,
   options = [],
+  empty = "No entries published yet.",
 }: {
   items: Item[];
   options?: string[];
+  empty?: string;
 }) {
   const [q, set] = useState(""),
     [category, filter] = useState("");
   const list = items.filter(
     (i) =>
-      (!category ||
-        i.category === category ||
-        i.keywords?.split("|").includes(category)) &&
-      [i.title, i.category, i.keywords, i.meta]
+      (!category || i.category === category || i.facets?.includes(category)) &&
+      [i.title, i.category, i.keywords, i.meta, ...(i.facets || [])]
         .join(" ")
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
@@ -53,7 +57,11 @@ function Filter({
           )}
         </select>
       </div>
-      {!list.length && <p role="status">No entries match these filters.</p>}
+      {!list.length && (
+        <p role="status">
+          {items.length ? "No entries match these filters." : empty}
+        </p>
+      )}
       {list.map((i, j) => (
         <div className="entry" key={j}>
           <div className="mono">
@@ -85,42 +93,94 @@ export function Articles({
 }) {
   return (
     <Filter
-      options={research ? markets : subjects}
+      options={[
+        ...new Set(
+          articles
+            .filter((a) => !research || a.research)
+            .flatMap((a) => a.tags),
+        ),
+      ]}
       items={articles
         .filter((a) => !research || a.research)
         .map((a) => ({
           title: a.title,
           category: a.category,
-          keywords: a.tags.join("|") + "|" + a.body,
+          facets: a.tags,
+          keywords: a.body,
           href: "/library/" + a.slug,
-          meta: a.date,
+          meta: [a.kind, a.date, a.data !== "None" ? a.data : ""]
+            .filter(Boolean)
+            .join(" · "),
           detail: <p>{a.tags.join(" · ")}</p>,
         }))}
     />
   );
 }
 export function Learning({ entries }: { entries: Content["learning"] }) {
+  const logs = entries.flatMap((e) => e.log);
+  const completed = logs.filter((l) => l.completed).length;
+  const solved = entries.flatMap((e) => (e.solved === null ? [] : [e.solved]));
   return (
-    <Filter
-      items={entries.map((a) => ({
-        title: a.topic,
-        category: a.category,
-        meta: a.status,
-        keywords: [a.notes, a.next, ...a.log.map((l) => l.entry)].join(" "),
-        detail: (
+    <>
+      <section className="logSummary">
+        <div className="mono">Study record</div>
+        {logs.length ? (
           <>
-            {a.next && <p>Next · {a.next}</p>}
-            {a.notes && <p>{a.notes}</p>}
-            {a.solved !== null && <p>Problems solved · {a.solved}</p>}
-            {a.log.map((l, i) => (
-              <p key={i}>
-                {l.date} {l.completed ? "Completed" : "Log"} · {l.entry}
-              </p>
-            ))}
+            <p>
+              {completed} of {logs.length} log entries marked complete
+            </p>
+            <progress
+              aria-label="Completed log entries"
+              max={logs.length}
+              value={completed}
+            />
           </>
-        ),
-      }))}
-    />
+        ) : (
+          <p>
+            Topics and next steps are listed below. Completion counts appear
+            when study logs are recorded.
+          </p>
+        )}
+        {solved.length > 0 && (
+          <p>
+            Problems recorded across topics ·{" "}
+            {solved.reduce((a, b) => a + b, 0)}
+          </p>
+        )}
+      </section>
+      <Filter
+        options={[...new Set(entries.map((a) => a.status))]}
+        items={entries.map((a) => ({
+          title: a.topic,
+          category: a.category,
+          meta: a.status,
+          facets: [a.status],
+          keywords: [
+            a.concepts,
+            a.exercises,
+            a.association,
+            a.notes,
+            a.next,
+            ...a.log.map((l) => l.entry),
+          ].join(" "),
+          detail: (
+            <>
+              {a.next && <p>Next · {a.next}</p>}
+              {a.concepts && <p>Completed concepts · {a.concepts}</p>}
+              {a.exercises && <p>Practice · {a.exercises}</p>}
+              {a.association && <p>Project · {a.association}</p>}
+              {a.notes && <p>{a.notes}</p>}
+              {a.solved !== null && <p>Problems solved · {a.solved}</p>}
+              {a.log.map((l, i) => (
+                <p key={i}>
+                  {l.date} {l.completed ? "Completed" : "Log"} · {l.entry}
+                </p>
+              ))}
+            </>
+          ),
+        }))}
+      />
+    </>
   );
 }
 export function Projects({ entries }: { entries: Content["projects"] }) {
@@ -131,17 +191,46 @@ export function Projects({ entries }: { entries: Content["projects"] }) {
         category: a.category,
         meta: a.status,
         keywords: a.description,
-        href: isSierra(a) ? "/sierra" : undefined,
+        href: projectPath(a),
         detail: (
           <>
             <p>{a.description}</p>
             {isSierra(a) && <Visual />}
-            {a.image && <img alt={a.name + " screenshot"} src={a.image} />}
+            {a.image &&
+              (a.image.startsWith("/media/") ? (
+                <img
+                  loading="lazy"
+                  alt={a.name + " screenshot"}
+                  src={a.image}
+                />
+              ) : (
+                <a href={a.image}>Screenshot ↗</a>
+              ))}
             <details>
               <summary>Development notes</summary>
               {a.stack && <p>Stack · {a.stack}</p>}
               <p>{a.challenge}</p>
               <p>{a.history}</p>
+              {!projectPath(a) && (
+                <>
+                  {Object.entries(engineering).map(([key, label]) => {
+                    const value = a[key as keyof typeof a];
+                    return typeof value === "string" && value ? (
+                      <p key={key}>
+                        {label} · {value}
+                      </p>
+                    ) : null;
+                  })}
+                  {a.gallery?.map(
+                    (path, i) =>
+                      path && (
+                        <a key={i} href={path}>
+                          Screenshot {i + 1} ↗{" "}
+                        </a>
+                      ),
+                  )}
+                </>
+              )}
               {a.repo && <a href={a.repo}>Repository ↗ </a>}
               {a.demo && <a href={a.demo}>Demo ↗</a>}
             </details>
@@ -154,11 +243,7 @@ export function Projects({ entries }: { entries: Content["projects"] }) {
 export function Chart() {
   const [n, set] = useState(5);
   const data = Array.from({ length: 36 }, (_, i) => (i === 16 ? 20 : 10));
-  const points = data.map(
-    (_, i) =>
-      data.slice(Math.max(0, i - n + 1), i + 1).reduce((a, b) => a + b, 0) /
-      Math.min(n, i + 1),
-  );
+  const points = movingAverage(data, n);
   return (
     <figure>
       <figcaption className="mono">Simulated · 36 observations</figcaption>
@@ -217,7 +302,7 @@ export function Diagram({ flows }: { flows: Content["flows"] }) {
           </button>
         ))}
       </div>
-      <ol className="diagram">
+      <ol key={i} className="diagram" aria-live="polite">
         {[flows[i].input, flows[i].review, flows[i].result].map((s, j) => (
           <li key={j}>{s}</li>
         ))}

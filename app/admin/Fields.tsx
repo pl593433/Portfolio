@@ -1,18 +1,39 @@
 import { useState, type ReactNode } from "react";
-import { isSierra, pages } from "@/lib/navigation";
+import {
+  areas,
+  topics,
+  engineering,
+  researchFields,
+  statuses,
+} from "@/lib/catalog";
+import { isSierra, pages, markets, subjects } from "@/lib/navigation";
 import type { Content, Article } from "@/lib/content";
 
 const choices: Record<string, string[]> = {
-  data: ["None", "Historical", "Simulated", "Live"],
-  featureStatus: [
-    "Verified",
-    "Implemented but not independently verified",
-    "Partial",
-    "Experimental",
-    "Planned",
+  data: ["None", "Historical", "Synthetic", "Simulated", "Educational", "Live"],
+  featureStatus: [...statuses],
+  area: ["", ...Object.keys(areas)],
+};
+const suggestions: Record<string, string[]> = {
+  topic: topics,
+  category: [...new Set([...markets, ...subjects])],
+  kind: [
+    "Research paper",
+    "Technical article",
+    "Programming note",
+    "Mathematics note",
+    "Engineering documentation",
+    "Trading research",
+    "Learning record",
   ],
+  capability: Object.values(areas).flatMap((v) => v.split("|")),
 };
 const long = new Set([
+  ...Object.keys(engineering),
+  ...Object.keys(researchFields),
+  "concepts",
+  "exercises",
+  "evidence",
   "description",
   "intro",
   "bio",
@@ -42,7 +63,8 @@ function fields<T extends object>(
   feature = false,
 ) {
   return Object.entries(labels).map(([key, label]) => {
-    const value = obj[key as keyof T];
+    const value = obj[key as keyof T] ?? (key === "gallery" ? [] : "");
+    const list = feature && key === "name" ? "capability" : key;
     const set = (v: unknown) => change({ ...obj, [key]: v });
     const text = String(value ?? "");
     const options =
@@ -87,6 +109,7 @@ function fields<T extends object>(
                     ? "email"
                     : "text"
             }
+            list={suggestions[list] ? "options-" + list : undefined}
             min={key === "solved" ? 0 : undefined}
             value={text}
             onChange={(e) =>
@@ -123,9 +146,32 @@ function List<T extends Item>({
   protect?: (item: T) => boolean;
 }) {
   const [active, open] = useState<number | null>(null);
-  const visible = items.map((_, i) => i).filter((i) => include(items[i]));
+  const [filter, setFilter] = useState("");
+  const visible = items
+    .map((_, i) => i)
+    .filter(
+      (i) =>
+        include(items[i]) &&
+        (i === active ||
+          JSON.stringify(items[i])
+            .toLowerCase()
+            .includes(filter.trim().toLowerCase())),
+    );
   return (
     <section className="records">
+      {items.length > 4 && (
+        <label>
+          Filter {label} entries
+          <input
+            type="search"
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              open(null);
+            }}
+          />
+        </label>
+      )}
       {visible.map((index, position) => {
         const item = items[index];
         const title =
@@ -154,13 +200,13 @@ function List<T extends Item>({
                 )}
                 <div className="recordActions">
                   <button
-                    disabled={position === 0}
+                    disabled={!!filter || position === 0}
                     onClick={() => move(position - 1)}
                   >
                     Move up
                   </button>
                   <button
-                    disabled={position === visible.length - 1}
+                    disabled={!!filter || position === visible.length - 1}
                     onClick={() => move(position + 1)}
                   >
                     Move down
@@ -235,6 +281,9 @@ const projectLabels = {
   stack: "Technology",
   challenge: "Challenge",
   history: "Development timeline",
+  slug: "Case study slug (optional for other projects, lowercase letters, digits and hyphens)",
+  ...engineering,
+  gallery: "Additional screenshot paths (one per line)",
   image: "Image path",
   repo: "Repository URL",
   demo: "Demo URL",
@@ -374,6 +423,9 @@ export function PageFields({
               render={(item, set) =>
                 fields(item, set, {
                   title: "Article title",
+                  kind: "Publication type",
+                  ...researchFields,
+                  figure: "Research figure path",
                   slug: "URL slug",
                   category: "Category",
                   tags: "Tags (one per line)",
@@ -482,6 +534,8 @@ export function PageFields({
                   set,
                   {
                     name: "Feature name",
+                    area: "Capability group",
+                    evidence: "Verification evidence (required for Verified)",
                     detail: "Details",
                     status: "Capability status",
                   },
@@ -555,6 +609,9 @@ export function PageFields({
               <>
                 {fields(item, set, {
                   topic: "Topic",
+                  concepts: "Completed concepts",
+                  exercises: "Practical exercises",
+                  association: "Related project",
                   category: "Category",
                   status: "Status",
                   next: "Next step",
@@ -593,6 +650,19 @@ export function PageFields({
       case "/contact":
         return (
           <>
+            <h3>Other professional links</h3>
+            <List
+              items={draft.connections}
+              change={update("connections")}
+              label="link"
+              blank={{ title: "", href: "" }}
+              render={(item, set) =>
+                fields(item, set, {
+                  title: "Link label",
+                  href: "HTTPS address",
+                })
+              }
+            />
             {words({ contactIntro: "Contact introduction" })}
             {profileFields({
               email: "Public email",
@@ -627,6 +697,32 @@ export function PageFields({
         </label>
       )}
       {body()}
+      <details>
+        <summary>Navigation and search metadata</summary>
+        {(["labels", "descriptions"] as const).map((key) => (
+          <label key={key}>
+            {key === "labels" ? "Navigation label" : "Page description"}
+            <input
+              maxLength={key === "labels" ? 32 : 320}
+              value={draft[key][page] ?? ""}
+              placeholder={key === "labels" ? pages[page] : "Use page content"}
+              onChange={(e) => {
+                const values = { ...draft[key] };
+                if (e.target.value) values[page] = e.target.value;
+                else delete values[page];
+                update(key)(values);
+              }}
+            />
+          </label>
+        ))}
+      </details>
+      {Object.entries(suggestions).map(([key, options]) => (
+        <datalist key={key} id={"options-" + key}>
+          {options.map((v) => (
+            <option key={v} value={v} />
+          ))}
+        </datalist>
+      ))}
     </>
   );
 }

@@ -24,21 +24,21 @@ function Object3D({ sigma }: { sigma: boolean }) {
     s.closePath();
     return s;
   }, []);
-  const count = 3600;
-  const initial = useMemo(() => new Float32Array(count * 3), []);
+  const count = matchMedia("(max-width:760px)").matches ? 1800 : 3600;
+  const initial = useMemo(() => new Float32Array(count * 3), [count]);
   const attr = useRef<BufferAttribute>(null);
   useFrame(({ clock, pointer, camera, viewport }) => {
     const t = clock.elapsedTime;
     camera.position.x += (pointer.x * 0.65 - camera.position.x) * 0.05;
     camera.position.y += (pointer.y * 0.55 - camera.position.y) * 0.05;
     camera.lookAt(0, 0, 0);
-    ref.current.rotation.y = Math.sin(t * 0.6) * 0.23;
+    ref.current.rotation.y = Math.sin(t * 0.6) * 0.23 + pointer.x * 0.18;
     ref.current.scale.setScalar(Math.min(1, viewport.width / (sigma ? 3 : 8)));
     if (sigma || !attr.current) return;
     const pos = attr.current.array;
     for (let i = 0; i < count; i++) {
       const x = (i % 150) / 149,
-        z = Math.floor(i / 150) / 24;
+        z = Math.floor(i / 150) / (count / 150);
       pos[3 * i] = (x - 0.5) * 7.6;
       pos[3 * i + 1] =
         Math.sin(x * 17 + z * 4 + t + pointer.x) *
@@ -84,10 +84,16 @@ function Object3D({ sigma }: { sigma: boolean }) {
     </group>
   );
 }
-export default function Scene({ sigma }: { sigma: boolean }) {
+export default function Scene({
+  sigma,
+  shaders,
+}: {
+  sigma: boolean;
+  shaders: boolean;
+}) {
   return (
-    <div className="scene">
-      {sigma && (
+    <div className="scene" aria-hidden="true">
+      {sigma && shaders && (
         <MeshGradient
           style={{ position: "absolute", inset: 0 }}
           colors={["#050505", "#242424", "#080808", "#141414"]}
@@ -104,6 +110,13 @@ export default function Scene({ sigma }: { sigma: boolean }) {
         <directionalLight position={[2, 4, 5]} intensity={4} />
         <directionalLight position={[-2, -1, 5]} intensity={3} />
         <pointLight position={[0, 1, 3]} intensity={24} />
+        {sigma && (
+          <directionalLight
+            position={[4, -2, -1]}
+            color="#ff352b"
+            intensity={2.5}
+          />
+        )}
         <Object3D sigma={sigma} />
       </Canvas>
     </div>

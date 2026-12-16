@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 const errors = [],
   results = [];
+const widths = [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920];
 const paths = [
   "/",
   "/about",
@@ -44,9 +45,7 @@ async function inspect(engine) {
   try {
     for (const path of paths) {
       await go(path);
-      for (const width of name === "chromium"
-        ? [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]
-        : [390, 1280]) {
+      for (const width of widths) {
         await page.setViewportSize({ width, height: width < 760 ? 844 : 900 });
         const diff = await page.evaluate(
           () => document.documentElement.scrollWidth - innerWidth,
@@ -63,6 +62,19 @@ async function inspect(engine) {
               width +
               ".png",
           });
+      }
+      if (path === "/" && name === "chromium") {
+        await page.screenshot({
+          path: "reports/narrative.png",
+          fullPage: true,
+        });
+        const img = await page
+          .locator(".depth img")
+          .evaluate((el) => [
+            el.naturalWidth / el.naturalHeight,
+            getComputedStyle(el).objectFit,
+          ]);
+        assert(Math.abs(img[0] - 928 / 935) < 0.002 && img[1] === "contain");
       }
       if (path === "/library/moving-average")
         assert((await page.locator(".katex").count()) > 0);
@@ -99,6 +111,11 @@ async function inspect(engine) {
     await page.getByLabel("Menu", { exact: true }).click();
     await page.locator("dialog").getByText("Learning Dashboard").click();
     await page.waitForURL("**/learning");
+    await page
+      .getByLabel("Category", { exact: true })
+      .selectOption({ label: "Upcoming" });
+    assert.equal(await page.locator(".entry").count(), 1);
+    await page.getByLabel("Category", { exact: true }).selectOption("");
     await page.getByPlaceholder("Search entries").fill("java");
     assert.equal(await page.locator(".entry").count(), 1);
     await page.getByRole("button", { name: "Search", exact: true }).click();
@@ -123,6 +140,29 @@ async function inspect(engine) {
       .getByText(/6 observations$/)
       .last()
       .waitFor();
+    for (const [tab, result] of [
+      ["Probability", "Monte Carlo"],
+      ["Volatility", "Peak-to-trough"],
+      ["Options", "Expiry payoff"],
+    ]) {
+      await page.getByRole("button", { name: tab, exact: true }).click();
+      await page
+        .locator(".labGrid strong")
+        .filter({ hasText: result })
+        .waitFor();
+      await page.locator(".labGrid input").first().press("ArrowRight");
+      assert.equal(
+        await page
+          .locator(".labGrid")
+          .getByText(/NaN|Infinity/)
+          .count(),
+        0,
+      );
+      if (name === "chromium")
+        await page
+          .locator(".lab")
+          .screenshot({ path: "reports/lab-" + tab + ".png" });
+    }
     await go("/contact");
     const submit = page.getByRole("button", { name: "Send message" });
     for (const [width, height] of [
@@ -151,9 +191,38 @@ async function inspect(engine) {
       .getByText(/Browser test/)
       .first()
       .waitFor();
+    await click("Draft preview, history and backups");
+    await click("Preview draft");
+    await page
+      .getByRole("dialog", { name: "Private content preview" })
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await click("Draft preview, history and backups");
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 844 });
+      if (
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        )
+      )
+        errors.push([name, "workspace", width]);
+    }
+    await page.setViewportSize({ width: 375, height: 820 });
     if (name === "chromium") {
+      await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
+      const violations = await page.evaluate(async () =>
+        (
+          await axe.run({
+            runOnly: {
+              type: "tag",
+              values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
+            },
+          })
+        ).violations.map((r) => [r.id, r.nodes[0].target]),
+      );
+      if (violations.length) errors.push(["workspace", violations]);
       await page
-        .locator("input[type=file]")
+        .locator("input[type=file][accept^='image']")
         .setInputFiles("public/identity-640.webp");
       const media = page.locator('a[href^="/media/"]').first();
       await media.waitFor();
@@ -187,7 +256,25 @@ async function inspect(engine) {
       ];
       for (const [title, route, label] of edits) {
         await choose(title);
-        if (route === "/skills") await page.getByRole("checkbox").uncheck();
+        await click("Draft preview, history and backups");
+        await click("Preview draft");
+        await page
+          .getByRole("dialog", { name: "Private content preview" })
+          .waitFor();
+        await page.keyboard.press("Escape");
+        await click("Draft preview, history and backups");
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: 844 });
+          if (
+            await page.evaluate(
+              () => document.documentElement.scrollWidth > innerWidth,
+            )
+          )
+            errors.push([name, title, "editor", width]);
+        }
+        await page.setViewportSize({ width: 1280, height: 840 });
+        if (route === "/skills")
+          await page.locator(".pageEditor").getByRole("checkbox").uncheck();
         if (
           [
             "/projects",
@@ -259,6 +346,10 @@ async function inspect(engine) {
       await page.waitForTimeout(1500);
       console.log("WebGL canvas", await page.locator("canvas").count());
       await page.screenshot({ path: "reports/wave.png" });
+      await click("Pause motion");
+      await page.locator("canvas").waitFor({ state: "detached" });
+      await click("Resume motion");
+      await page.locator("canvas").first().waitFor();
       await go("/identity");
       await page.locator(".visual").scrollIntoViewIfNeeded();
       await page.waitForTimeout(1300);
